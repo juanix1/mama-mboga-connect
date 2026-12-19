@@ -16,6 +16,8 @@ const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
   .filter(Boolean);
 
 app.disable('x-powered-by');
+// Render terminates the public connection at its proxy and forwards one trusted hop.
+app.set('trust proxy', 1);
 app.use(helmet());
 app.use(cors({
   origin(origin, callback) {
