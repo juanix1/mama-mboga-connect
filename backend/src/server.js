@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { connectDatabase } from './config/database.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import authRoutes from './routes/auth.js';
 
 const app = express();
 const port = Number(process.env.PORT || 5000);
@@ -29,6 +30,8 @@ app.use(rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
 }));
+
+app.use('/api/auth', authRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.status(200).json({
