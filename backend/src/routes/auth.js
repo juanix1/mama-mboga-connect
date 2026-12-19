@@ -1,9 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { rateLimit } from 'express-rate-limit';
 import { User } from '../models/index.js';
 import { requireAuth, createAccessToken } from '../middleware/auth.js';
 
 const router = Router();
+const registrationLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false });
+const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, skipSuccessfulRequests: true });
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(254),
@@ -25,7 +28,7 @@ function publicUser(user) {
   };
 }
 
-router.post('/register', async (req, res, next) => {
+router.post('/register', registrationLimiter, async (req, res, next) => {
   try {
     const input = registerSchema.parse(req.body);
     const email = input.email.toLowerCase();
@@ -54,7 +57,7 @@ router.post('/register', async (req, res, next) => {
   }
 });
 
-router.post('/login', async (req, res, next) => {
+router.post('/login', loginLimiter, async (req, res, next) => {
   try {
     const input = loginSchema.parse(req.body);
     const user = await User.findOne({ email: input.email.toLowerCase() }).select('+passwordHash');
