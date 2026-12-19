@@ -47,7 +47,7 @@ export default function AdminDashboard() {
 
   const verifyShop = async shop => {
     try {
-      await api(`/admin/shops/${shop._id || shop._id || shop.id}/verification`, { method: 'PATCH', body: { isVerified: !shop.isVerified } });
+      await api(`/admin/shops/${shop._id || shop.id}/verification`, { method: 'PATCH', body: { isVerified: !shop.isVerified } });
       setMessage(shop.isVerified ? 'Shop verification removed.' : 'Shop verified.');
       await refresh();
     } catch (error) { setMessage(error.message); }
