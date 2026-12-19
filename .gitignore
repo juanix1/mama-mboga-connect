@@ -1,0 +1,17 @@
+# Dependencies and build output
+node_modules/
+**/node_modules/
+dist/
+coverage/
+
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Local tooling
+.DS_Store
+*.log
