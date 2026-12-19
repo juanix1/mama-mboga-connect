@@ -153,6 +153,7 @@ router.post('/orders', requireAuth, async (req, res, next) => {
   const ids = [...quantities.keys()];
   const session = await mongoose.startSession();
   let createdOrder;
+  try {
     await session.withTransaction(async () => {
       const products = await Product.find({ _id: { $in: ids }, isAvailable: true }).populate('shop', 'name isVerified isOpen').session(session);
       if (products.length !== ids.length) throw Object.assign(new Error('One or more products are unavailable.'), { status: 409, code: 'PRODUCT_UNAVAILABLE' });
@@ -182,10 +183,11 @@ router.post('/orders', requireAuth, async (req, res, next) => {
       createdOrder = order;
     });
     res.status(201).json({ order: createdOrder });
-    await session.endSession();
   } catch (error) {
     if (error.status) return fail(res, error.status, error.code, error.message);
     return next(error);
+  } finally {
+    await session.endSession();
   }
 });
 
