@@ -166,8 +166,9 @@ export default function App() {
     if (!Number.isFinite(stockQuantity) || stockQuantity < 0) return announce('Enter a valid stock quantity.');
     const unit = window.prompt('Unit (kg, bunch, piece, crate)', 'kg') || 'kg';
     const category = window.prompt('Category: Vegetables or Fruits', 'Vegetables') || 'Vegetables';
+    const imageUrl = window.prompt('Product image URL (optional; leave blank to use the produce icon)', '') || '';
     try {
-      await api('/products', { method: 'POST', body: { name, priceKes, stockQuantity, unit, category } });
+      await api('/products', { method: 'POST', body: { name, priceKes, stockQuantity, unit, category, imageUrl } });
       announce('Product added.');
       await loadAccount();
     } catch (error) { announce(error.message); }
@@ -205,7 +206,7 @@ export default function App() {
 
   const updateOrderStatus = async (order, status) => {
     try {
-      await api('/seller/orders/' + order.id + '/status', { method: 'PATCH', body: { status } });
+      await api('/seller/orders/' + (order._id || order.id) + '/status', { method: 'PATCH', body: { status } });
       announce('Order status updated.');
       await loadAccount();
     } catch (error) { announce(error.message); }
@@ -274,7 +275,7 @@ export default function App() {
       </>}
 
       {tab === 'orders' && <section className="tracking"><div className="section-head"><div><span className="eyebrow">ORDER HISTORY</span><h1>Your orders</h1><p>See the latest status of your purchases.</p></div></div>
-        {!user ? <div className="panel"><p>Sign in to view your orders.</p><button className="primary-btn" onClick={() => setAuthMode('signin')}>Sign in</button></div> : orders.length === 0 ? <div className="panel"><h2>No orders yet</h2><p>Your completed checkouts will appear here.</p></div> : <div className="dash-columns">{orders.map(order => <article className="order-card" key={order.id}><span className="eyebrow">{order.orderCode}</span><h3>{order.shop?.name || 'Neighbourhood shop'}</h3><p>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</p><div className="eta"><Clock3/><div><small>ORDER STATUS</small><b>{order.status.replaceAll('_', ' ')}</b></div></div><p><MapPin size={14}/> {order.deliveryAddress}</p><b>Total: {kes(order.totalKes)}</b><small className="disclaimer">Live rider GPS is not enabled yet.</small></article>)}</div>}
+        {!user ? <div className="panel"><p>Sign in to view your orders.</p><button className="primary-btn" onClick={() => setAuthMode('signin')}>Sign in</button></div> : orders.length === 0 ? <div className="panel"><h2>No orders yet</h2><p>Your completed checkouts will appear here.</p></div> : <div className="dash-columns">{orders.map(order => <article className="order-card" key={order._id || order.id}><span className="eyebrow">{order.orderCode}</span><h3>{order.shop?.name || 'Neighbourhood shop'}</h3><p>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</p><div className="eta"><Clock3/><div><small>ORDER STATUS</small><b>{order.status.replaceAll('_', ' ')}</b></div></div><p><MapPin size={14}/> {order.deliveryAddress}</p><b>Total: {kes(order.totalKes)}</b><small className="disclaimer">Live rider GPS is not enabled yet.</small></article>)}</div>}
       </section>}
 
       {tab === 'admin' && user?.role === 'admin' && <AdminDashboard />}
@@ -285,7 +286,7 @@ export default function App() {
           <div className="panel"><h2>Shop status: {myShop.isVerified ? 'Verified' : 'Awaiting verification'}</h2><p>{myShop.isVerified ? 'Your shop can appear in the public marketplace.' : 'Your shop remains private until an administrator verifies it.'}</p><button className="primary-btn" onClick={addProduct}><Plus size={16}/> Add produce</button></div>
           <div className="panel ledger-panel"><div className="drawer-head"><h2>Sales & expenses</h2><button className="add-btn" onClick={addLedgerEntry}><Plus size={14}/> Record entry</button></div><div className="ledger-summary"><span>Sales <b>{kes(sales)}</b></span><span>Expenses <b>{kes(expenses)}</b></span><span>Balance <b>{kes(sales - expenses)}</b></span></div>{ledger.map(entry => <div className="stock-row" key={entry.id}><span>{entry.description}<small>{entry.entryType}</small></span><b>{entry.entryType === 'expense' ? '-' : '+'}{kes(entry.amountKes)}</b></div>)}</div>
           <div className="dash-columns"><div className="panel"><h2>Your stock</h2>{myProducts.map(product => <div className="stock-row" key={product.id}><span>{product.name}</span><b>{kes(product.priceKes)}/{product.unit}</b><small>{product.stockQuantity} in stock</small><button className="add-btn" onClick={() => updateProduct(product)}>Edit</button></div>)}</div>
-            <div className="panel"><h2>Incoming orders</h2>{sellerOrders.length === 0 ? <p>No real orders yet.</p> : sellerOrders.map(order => <div className="stock-row" key={order.id}><span><b>{order.orderCode}</b><small>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</small></span><div><b>{kes(order.totalKes)}</b><select aria-label="Update order status" value={order.status} onChange={event => updateOrderStatus(order, event.target.value)}>{['pending', 'accepted', 'preparing', 'ready_for_pickup', 'cancelled'].map(status => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select></div></div>)}</div>
+            <div className="panel"><h2>Incoming orders</h2>{sellerOrders.length === 0 ? <p>No real orders yet.</p> : sellerOrders.map(order => <div className="stock-row" key={order.id}><span><b>{order.orderCode}</b><small>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</small></span><div><b>{kes(order.totalKes)}</b><select aria-label="Update order status" value={order.status} onChange={event => updateOrderStatus(order, event.target.value)}>{['pending', 'accepted', 'preparing', 'ready_for_pickup'].map(status => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select></div></div>)}</div>
           </div>
         </>}
       </section>}
