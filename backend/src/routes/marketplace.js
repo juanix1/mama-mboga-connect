@@ -42,8 +42,8 @@ function publicProduct(product) {
     id: product.id, name: product.name, category: product.category, unit: product.unit,
     priceKes: product.priceKes, stockQuantity: product.stockQuantity,
     imageUrl: product.imageUrl, isAvailable: product.isAvailable,
-    shop: product.shop && typeof product.shop === 'object'
-      ? { id: product.shop.id, name: product.shop.name }
+    shop: product.shop?.name
+      ? { id: String(product.shop._id || product.shop.id), name: product.shop.name }
       : undefined,
   };
 }
