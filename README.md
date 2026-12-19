@@ -7,7 +7,7 @@ A neighbourhood produce marketplace and small-business toolkit, starting with a 
 - Automatic customer profile creation
 - Seller application and administrator approval workflow
 - Seller shop creation after approval
-- Seller product listing, price editing and stock management
+- Seller product listing, price editing, stock management and secure product photo uploads (JPG/PNG/WebP, max 5 MB)\n- Seller sales and expense ledger with running balance
 - Public catalogue limited to available products from verified, open shops
 - Transactional checkout that creates an order and order items, validates stock, and decrements inventory
 - Customer order history with realtime order-status updates
@@ -55,7 +55,7 @@ The live Supabase database has the schema, RLS policies, auth profile trigger, s
 
 These role and verification fields are protected from ordinary signed-in users. Perform approval changes only from the Supabase SQL Editor as an administrator.
 
-## Order and tracking notes
+## Product image storage\nProduct photos are stored in the public `product-images` bucket. Uploads are restricted by Storage RLS to the owner of the shop folder; public users can only read images. Supported formats are JPG, PNG and WebP, up to 5 MB.\n\n## Order and tracking notes
 Checkout accepts products from one shop per order, adds the configured KSh 60 delivery fee, checks available stock and records the order atomically. The order is initially `pending`. Sellers can update order status from their workspace, and signed-in customers receive realtime status changes. No payment is collected.
 
 The former animated map was only a demonstration. It is not presented as real GPS tracking. Live tracking must only share a rider's location while they have an assigned active delivery and have granted device location permission.
