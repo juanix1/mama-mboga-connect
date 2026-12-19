@@ -7,7 +7,8 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "check": "node --check src/server.js && node --check src/config/database.js && node --check src/middleware/error-handler.js && node --check src/middleware/auth.js && node --check src/models/index.js && node --check src/routes/auth.js && node --check src/routes/marketplace.js && node --check scripts/bootstrap-admin.js",
-    "bootstrap-admin": "node scripts/bootstrap-admin.js"
+    "bootstrap-admin": "node scripts/bootstrap-admin.js",
+    "test": "node --test"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
