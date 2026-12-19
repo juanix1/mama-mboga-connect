@@ -36,7 +36,7 @@ Atlas clusters support the replica-set transactions used by checkout. A standalo
 ```bash
 cd backend
 npm install
-cp .env.example .env
+Copy-Item .env.example .env
 ```
 
 Set these values in `backend/.env`:
@@ -60,7 +60,7 @@ In a second terminal, from the repository root:
 
 ```bash
 npm install
-cp .env.example .env
+Copy-Item .env.example .env
 npm run dev
 ```
 
