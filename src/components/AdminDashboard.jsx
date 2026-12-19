@@ -58,7 +58,7 @@ export default function AdminDashboard() {
     const riderId = window.prompt(`Enter rider ID for order ${order.orderCode}:\n${riders.map(r => `${r.fullName} — ${r.phone || r.email} — ${(r._id || r.id)}`).join('\n')}`);
     if (!riderId) return;
     try {
-      await api(`/admin/orders/${order._id || order._id || order.id}/assign-rider`, { method: 'PATCH', body: { riderId: riderId.trim() } });
+      await api(`/admin/orders/${order._id || order.id}/assign-rider`, { method: 'PATCH', body: { riderId: riderId.trim() } });
       setMessage('Rider assigned.');
       await refresh();
     } catch (error) { setMessage(error.message); }
