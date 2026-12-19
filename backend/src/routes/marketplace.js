@@ -326,4 +326,101 @@ router.get('/orders/:id/location', requireAuth, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+
+router.get('/admin/overview', requireAuth, requireRole('admin'), async (_req, res, next) => {
+  try {
+    const [users, customers, sellers, riders, pendingApplications, shops, unverifiedShops, products, orders, openOrders] = await Promise.all([
+      User.countDocuments(), User.countDocuments({ role: 'customer' }), User.countDocuments({ role: 'seller' }),
+      User.countDocuments({ role: 'rider' }), SellerApplication.countDocuments({ status: 'pending' }),
+      Shop.countDocuments(), Shop.countDocuments({ isVerified: false }), Product.countDocuments(),
+      Order.countDocuments(), Order.countDocuments({ status: { $nin: ['delivered', 'cancelled'] } }),
+    ]);
+    res.json({ metrics: { users, customers, sellers, riders, pendingApplications, shops, unverifiedShops, products, orders, openOrders } });
+  } catch (error) { next(error); }
+});
+
+router.get('/admin/users', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const filter = {};
+    if (['customer', 'seller', 'rider', 'admin'].includes(String(req.query.role))) filter.role = String(req.query.role);
+    const users = await User.find(filter).select('fullName email phone role createdAt').sort({ createdAt: -1 }).limit(200);
+    res.json({ users });
+  } catch (error) { next(error); }
+});
+
+router.get('/admin/shops', requireAuth, requireRole('admin'), async (_req, res, next) => {
+  try {
+    const shops = await Shop.find().populate('owner', 'fullName email phone').sort({ createdAt: -1 }).limit(200);
+    res.json({ shops });
+  } catch (error) { next(error); }
+});
+
+router.get('/admin/products', requireAuth, requireRole('admin'), async (_req, res, next) => {
+  try {
+    const products = await Product.find().populate('shop', 'name').sort({ createdAt: -1 }).limit(200);
+    res.json({ products: products.map(publicProduct) });
+  } catch (error) { next(error); }
+});
+
+router.get('/admin/orders', requireAuth, requireRole('admin'), async (_req, res, next) => {
+  try {
+    const orders = await Order.find().populate('customer', 'fullName phone email').populate('shop', 'name').populate('rider', 'fullName phone').sort({ createdAt: -1 }).limit(200);
+    res.json({ orders });
+  } catch (error) { next(error); }
+});
+
+router.patch('/admin/orders/:id/assign-rider', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const input = z.object({ riderId: objectId }).parse(req.body);
+    const rider = await User.findOne({ _id: input.riderId, role: 'rider' });
+    if (!rider) return fail(res, 404, 'RIDER_NOT_FOUND', 'Choose an existing rider account.');
+    const order = await Order.findOneAndUpdate(
+      { _id: id, status: { $in: ['ready_for_pickup', 'picked_up', 'on_the_way'] } },
+      { $set: { rider: rider.id } }, { new: true, runValidators: true },
+    ).populate('rider', 'fullName phone');
+    if (!order) return fail(res, 409, 'ORDER_NOT_ASSIGNABLE', 'Order must be ready for pickup before assigning a rider.');
+    res.json({ order });
+  } catch (error) { next(error); }
+});
+
+router.patch('/admin/orders/:id/status', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const input = z.object({ status: z.enum(['accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'on_the_way', 'delivered', 'cancelled']) }).parse(req.body);
+    const update = { status: input.status };
+    if (input.status === 'delivered') update.deliveredAt = new Date();
+    const order = await Order.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true });
+    if (!order) return fail(res, 404, 'ORDER_NOT_FOUND', 'Order not found.');
+    res.json({ order });
+  } catch (error) { next(error); }
+});
+
+router.get('/rider/orders', requireAuth, requireRole('rider'), async (req, res, next) => {
+  try {
+    const orders = await Order.find({ rider: req.user.id, status: { $in: ['ready_for_pickup', 'picked_up', 'on_the_way'] } })
+      .populate('shop', 'name phone addressText').populate('customer', 'fullName phone')
+      .sort({ updatedAt: -1 }).limit(100);
+    res.json({ orders });
+  } catch (error) { next(error); }
+});
+
+router.patch('/rider/orders/:id/status', requireAuth, requireRole('rider'), async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const input = z.object({ status: z.enum(['picked_up', 'on_the_way', 'delivered']) }).parse(req.body);
+    const allowed = input.status === 'picked_up'
+      ? ['ready_for_pickup']
+      : input.status === 'on_the_way' ? ['picked_up'] : ['on_the_way'];
+    const update = { status: input.status };
+    if (input.status === 'delivered') update.deliveredAt = new Date();
+    const order = await Order.findOneAndUpdate(
+      { _id: id, rider: req.user.id, status: { $in: allowed } },
+      { $set: update }, { new: true, runValidators: true },
+    );
+    if (!order) return fail(res, 409, 'ORDER_STATUS_CONFLICT', 'This delivery cannot move to that status.');
+    res.json({ order });
+  } catch (error) { next(error); }
+});
+
 export default router;
