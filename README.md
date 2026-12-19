@@ -2,12 +2,23 @@
 
 A neighbourhood produce marketplace and small-business toolkit, starting with a Githurai 45 pilot.
 
-## MVP features
-- Customer marketplace with sample produce and shop cards
-- Seller dashboard with stock, sales, expenses and estimated profit
-- Order status and delivery tracking map (demo rider marker)
-- Leaflet + OpenStreetMap map tiles (no map API key required)
-- Supabase client setup and starter SQL schema
+## Connected MVP
+- Supabase email/password sign-up and sign-in
+- Automatic customer profile creation
+- Seller application and administrator approval workflow
+- Seller shop creation after approval
+- Seller product listing, price editing and stock management
+- Public catalogue limited to available products from verified, open shops
+- Transactional checkout that creates an order and order items, validates stock, and decrements inventory
+- Customer order history with realtime order-status updates
+- Seller order inbox and status management
+- Row-level security and database checks protecting seller roles, shop verification and order totals
+
+## Not yet enabled
+- M-Pesa payments: checkout records an order but does not charge a customer.
+- Live rider GPS: order status is realtime, but GPS location sharing and rider assignment are not enabled.
+- Product photo uploads: product images are not yet uploaded to Supabase Storage.
+- Seller applications and shop verification require an administrator to review them.
 
 ## Run locally
 ```bash
@@ -21,14 +32,33 @@ npm run dev
 npm run build
 ```
 
-## Supabase setup
-1. Create a Supabase project.
-2. Copy the project URL and anon/public key into `.env`.
-3. Run `supabase/schema.sql` in the Supabase SQL Editor.
-4. The UI currently runs in demo mode when Supabase credentials are absent. Authentication, live database writes, M-Pesa and production GPS updates are not yet enabled.
+## Supabase environment
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in your local environment and Vercel project. Never put a Supabase service-role or secret key in a browser environment variable.
 
-## Map and tracking notes
-The map is centred on the Githurai 45 pilot area using an approximate map centre. The moving rider marker is a demo simulation, not a real rider location. Production tracking must only share a rider's location while they have an active assigned delivery and have granted device location permission.
+The live Supabase database has the schema, RLS policies, auth profile trigger, seller request table and secure checkout function applied.
+
+## Seller approval (administrator)
+1. Review pending applications:
+   ```sql
+   select * from public.seller_requests where status = 'pending' order by created_at;
+   ```
+2. After checking the seller, approve their account using the applicant's user UUID:
+   ```sql
+   update public.profiles set role = 'seller' where id = '<USER_UUID>';
+   update public.seller_requests set status = 'approved' where user_id = '<USER_UUID>';
+   ```
+3. The seller signs in and creates their shop profile. Verify the shop only after confirming the business:
+   ```sql
+   update public.shops set is_verified = true where id = '<SHOP_UUID>';
+   ```
+4. To reject an application, update its status to `rejected`. Do not grant seller roles without verification.
+
+These role and verification fields are protected from ordinary signed-in users. Perform approval changes only from the Supabase SQL Editor as an administrator.
+
+## Order and tracking notes
+Checkout accepts products from one shop per order, adds the configured KSh 60 delivery fee, checks available stock and records the order atomically. The order is initially `pending`. Sellers can update order status from their workspace, and signed-in customers receive realtime status changes. No payment is collected.
+
+The former animated map was only a demonstration. It is not presented as real GPS tracking. Live tracking must only share a rider's location while they have an assigned active delivery and have granted device location permission.
 
 ## Deployment
-Push this folder to a GitHub repository, then import that repository into Vercel. Vite defaults are detected automatically. Add the Supabase environment variables in Vercel after the Supabase project is created.
+The production site is deployed on Vercel from the GitHub `main` branch.
