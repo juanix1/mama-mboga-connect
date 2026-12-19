@@ -2,63 +2,124 @@
 
 A neighbourhood produce marketplace and small-business toolkit, starting with a Githurai 45 pilot.
 
-## Connected MVP
-- Supabase email/password sign-up and sign-in
-- Automatic customer profile creation
-- Seller application and administrator approval workflow
-- Seller shop creation after approval
-- Seller product listing, price editing, stock management and secure product photo uploads (JPG/PNG/WebP, max 5 MB)\n- Seller sales and expense ledger with running balance
-- Public catalogue limited to available products from verified, open shops
-- Transactional checkout that creates an order and order items, validates stock, and decrements inventory
-- Customer order history with realtime order-status updates
-- Seller order inbox and status management
-- Row-level security and database checks protecting seller roles, shop verification and order totals
+## Current architecture
 
-## Not yet enabled
-- M-Pesa payments: checkout records an order but does not charge a customer.
-- Live rider GPS: order status is realtime, but GPS location sharing and rider assignment are not enabled.
-- Product photo uploads: product images are not yet uploaded to Supabase Storage.
-- Seller applications and shop verification require an administrator to review them.
+- React + Vite frontend (Vercel)
+- Express + Node.js API (deploy separately, e.g. Render)
+- MongoDB Atlas database (Mongoose)
+- JWT authentication with customer, seller, rider and admin roles
+- Seller applications and administrator approval
+- Verified shops and seller-managed product inventory
+- Public catalogue, cart and checkout
+- Transactional stock decrement and order creation
+- Customer order history, seller order inbox and status updates
+- Seller sales and expense ledger
 
-## Run locally
+Supabase has been removed from the application path. No legacy Supabase customer, seller, product or order data is being migrated; this is a clean new database.
+
+## Local development
+
+Requirements: Node.js 20+ and a MongoDB Atlas cluster.
+
+### 1. Configure MongoDB Atlas
+
+1. Create a MongoDB Atlas project and a database cluster.
+2. Create a database user with a strong password.
+3. Add your development IP address to Network Access. Avoid opening database access to everyone unless you understand the risk.
+4. Copy the Node.js driver connection string. Use the database name `mama_mboga_connect`.
+5. Keep the full connection string private. Never put it in a `VITE_*` variable or commit it.
+
+Atlas clusters support the replica-set transactions used by checkout. A standalone local MongoDB server will not support this transaction workflow without replica-set configuration.
+
+### 2. Start the API
+
+```bash
+cd backend
+npm install
+cp .env.example .env
+```
+
+Set these values in `backend/.env`:
+
+- `MONGODB_URI`: your Atlas connection string
+- `JWT_SECRET`: a random secret of at least 32 characters
+- `CLIENT_ORIGIN`: the frontend origin, e.g. `http://localhost:5173`
+- `PORT`: optional; defaults to 5000
+
+Start the API:
+
+```bash
+npm run dev
+```
+
+Health check: `http://localhost:5000/api/health`.
+
+### 3. Start the frontend
+
+In a second terminal, from the repository root:
+
 ```bash
 npm install
 cp .env.example .env
 npm run dev
 ```
 
-## Build
+The frontend reads `VITE_API_URL`. Locally it defaults to `http://localhost:5000/api`.
+
+### 4. Create the first administrator
+
+The public registration endpoint always creates a customer account. It never accepts a role from the browser.
+
+Create the first admin from the backend folder using a one-time CLI operation. Set `ADMIN_EMAIL`, `ADMIN_FULL_NAME`, and `ADMIN_PASSWORD` (at least 12 characters) in the backend environment, then run:
+
 ```bash
-npm run build
+npm run bootstrap-admin
 ```
 
-## Supabase environment
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in your local environment and Vercel project. Never put a Supabase service-role or secret key in a browser environment variable.
+Remove the temporary admin password from the environment after the bootstrap. Never create a public admin-registration endpoint.
 
-The live Supabase database has the schema, RLS policies, auth profile trigger, seller request table and secure checkout function applied.
+## Seller workflow
 
-## Seller approval (administrator)
-1. Review pending applications:
-   ```sql
-   select * from public.seller_requests where status = 'pending' order by created_at;
-   ```
-2. After checking the seller, approve their account using the applicant's user UUID:
-   ```sql
-   update public.profiles set role = 'seller' where id = '<USER_UUID>';
-   update public.seller_requests set status = 'approved' where user_id = '<USER_UUID>';
-   ```
-3. The seller signs in and creates their shop profile. Verify the shop only after confirming the business:
-   ```sql
-   update public.shops set is_verified = true where id = '<SHOP_UUID>';
-   ```
-4. To reject an application, update its status to `rejected`. Do not grant seller roles without verification.
+1. A customer creates an account and submits a seller application.
+2. An administrator reviews the application using the protected `/api/admin/seller-applications` endpoints.
+3. Approval grants the seller role.
+4. The seller creates a shop; new shops are private until an administrator verifies them.
+5. Verified sellers list produce and maintain stock.
+6. Customers can order only available products from one verified, open shop per order.
 
-These role and verification fields are protected from ordinary signed-in users. Perform approval changes only from the Supabase SQL Editor as an administrator.
+## Checkout and order status
 
-## Product image storage\nProduct photos are stored in the public `product-images` bucket. Uploads are restricted by Storage RLS to the owner of the shop folder; public users can only read images. Supported formats are JPG, PNG and WebP, up to 5 MB.\n\n## Order and tracking notes
-Checkout accepts products from one shop per order, adds the configured KSh 60 delivery fee, checks available stock and records the order atomically. The order is initially `pending`. Sellers can update order status from their workspace, and signed-in customers receive realtime status changes. No payment is collected.
+The API calculates prices from database records and applies the KSh 60 delivery fee. It uses a MongoDB transaction to decrement stock and create the order atomically. Stock is checked again during checkout to prevent overselling.
 
-The former animated map was only a demonstration. It is not presented as real GPS tracking. Live tracking must only share a rider's location while they have an assigned active delivery and have granted device location permission.
+Checkout currently records an order only. M-Pesa collection is not enabled. Seller order status management is available; rider assignment, live GPS sharing and delivery dispatch still need a dedicated workflow.
 
 ## Deployment
-The production site is deployed on Vercel from the GitHub `main` branch.
+
+### Backend
+
+Deploy the `backend` directory as a Node web service. Set:
+
+- `MONGODB_URI`
+- `JWT_SECRET`
+- `CLIENT_ORIGIN` to the exact deployed Vercel origin
+- `NODE_ENV=production`
+
+Build command: `npm install`
+
+Start command: `npm start`
+
+### Frontend
+
+Deploy the repository's frontend from the root on Vercel. Set `VITE_API_URL` to the deployed backend URL plus `/api`, for example `https://your-api.example.com/api`.
+
+Do not deploy or merge this migration branch to production until the CI build and an end-to-end test against a non-production Atlas database have passed.
+
+## Security notes
+
+- Passwords are hashed with bcrypt.
+- JWT secrets and MongoDB credentials are backend-only.
+- Public registration always assigns the customer role.
+- Seller approval and shop verification are admin-only.
+- Seller product and ledger operations are scoped to the authenticated seller's shop.
+- Checkout uses server-side prices, inventory checks and a database transaction.
+- No live rider location is shown unless an authenticated rider is assigned to an active order and sends a location update.
