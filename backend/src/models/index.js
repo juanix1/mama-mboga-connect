@@ -7,7 +7,7 @@ const orderStatuses = ['pending', 'accepted', 'preparing', 'ready_for_pickup', '
 
 const userSchema = new Schema({
   fullName: { type: String, trim: true, required: true, maxlength: 120 },
-  email: { type: String, trim: true, lowercase: true, required: true, unique: true, index: true },
+  email: { type: String, trim: true, lowercase: true, required: true, unique: true },
   phone: { type: String, trim: true, default: '', maxlength: 24 },
   passwordHash: { type: String, required: true, select: false },
   role: { type: String, enum: roles, default: 'customer', required: true },
@@ -68,7 +68,7 @@ const orderItemSchema = new Schema({
 }, { _id: false });
 
 const orderSchema = new Schema({
-  orderCode: { type: String, required: true, unique: true, index: true },
+  orderCode: { type: String, required: true, unique: true },
   customer: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   shop: { type: Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
   rider: { type: Schema.Types.ObjectId, ref: 'User', default: null },
