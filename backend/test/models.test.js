@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import bcrypt from 'bcryptjs';
 import { User, Shop, Product, Order, roles, orderStatuses } from '../src/models/index.js';
 
 test('account roles are restricted to known roles', () => {
@@ -10,8 +11,8 @@ test('account roles are restricted to known roles', () => {
 test('password hashes are salted and verify the original password', async () => {
   const hash = await User.hashPassword('correct-horse-battery-staple');
   assert.notEqual(hash, 'correct-horse-battery-staple');
-  assert.equal(await import('bcryptjs').then(({ default: bcrypt }) => bcrypt.compare('correct-horse-battery-staple', hash)), true);
-  assert.equal(await import('bcryptjs').then(({ default: bcrypt }) => bcrypt.compare('wrong-password', hash)), false);
+  assert.equal(await bcrypt.compare('correct-horse-battery-staple', hash), true);
+  assert.equal(await bcrypt.compare('wrong-password', hash), false);
 });
 
 test('new shops are private until admin verification', () => {
