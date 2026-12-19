@@ -20,7 +20,7 @@ userSchema.methods.comparePassword = function comparePassword(password) {
 userSchema.statics.hashPassword = (password) => bcrypt.hash(password, 12);
 
 const shopSchema = new Schema({
-  owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
   name: { type: String, trim: true, required: true, maxlength: 120 },
   description: { type: String, trim: true, default: '', maxlength: 1000 },
   phone: { type: String, trim: true, default: '' },
