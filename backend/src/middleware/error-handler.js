@@ -22,6 +22,14 @@ export function errorHandler(error, _req, res, _next) {
     });
   }
 
+  if (error.code === 11000) {
+    return res.status(409).json({ error: { code: 'DUPLICATE_VALUE', message: 'That value is already in use.' } });
+  }
+
+  if (error.name === 'CastError') {
+    return res.status(400).json({ error: { code: 'INVALID_VALUE', message: 'One or more submitted identifiers are invalid.' } });
+  }
+
   if (error.name === 'ValidationError') {
     return res.status(400).json({
       error: { code: 'VALIDATION_ERROR', message: 'Some submitted information is invalid.' },
