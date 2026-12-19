@@ -373,6 +373,16 @@ router.get('/admin/products', requireAuth, requireRole('admin'), async (_req, re
   } catch (error) { next(error); }
 });
 
+router.patch('/admin/products/:id/availability', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const input = z.object({ isAvailable: z.boolean() }).parse(req.body);
+    const product = await Product.findByIdAndUpdate(id, { $set: { isAvailable: input.isAvailable } }, { new: true, runValidators: true });
+    if (!product) return fail(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
+    res.json({ product: publicProduct(product) });
+  } catch (error) { next(error); }
+});
+
 router.get('/admin/orders', requireAuth, requireRole('admin'), async (_req, res, next) => {
   try {
     const orders = await Order.find().populate('customer', 'fullName phone email').populate('shop', 'name').populate('rider', 'fullName phone').sort({ createdAt: -1 }).limit(200);
