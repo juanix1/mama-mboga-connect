@@ -28,6 +28,7 @@ export default function App() {
   const [orders, setOrders] = useState([]);
   const [sellerOrders, setSellerOrders] = useState([]);
   const [ledger, setLedger] = useState([]);
+  const [orderLocations, setOrderLocations] = useState({});
 
   const announce = message => {
     setNotice(message);
@@ -204,6 +205,14 @@ export default function App() {
     } catch (error) { announce(error.message); }
   };
 
+  const refreshRiderLocation = async order => {
+    try {
+      const result = await api('/orders/' + (order._id || order.id) + '/location');
+      setOrderLocations(current => ({ ...current, [order._id || order.id]: result.location || null }));
+      if (!result.location) announce('The rider has not shared a location yet.');
+    } catch (error) { announce(error.message); }
+  };
+
   const updateOrderStatus = async (order, status) => {
     try {
       await api('/seller/orders/' + (order._id || order.id) + '/status', { method: 'PATCH', body: { status } });
@@ -275,7 +284,7 @@ export default function App() {
       </>}
 
       {tab === 'orders' && <section className="tracking"><div className="section-head"><div><span className="eyebrow">ORDER HISTORY</span><h1>Your orders</h1><p>See the latest status of your purchases.</p></div></div>
-        {!user ? <div className="panel"><p>Sign in to view your orders.</p><button className="primary-btn" onClick={() => setAuthMode('signin')}>Sign in</button></div> : orders.length === 0 ? <div className="panel"><h2>No orders yet</h2><p>Your completed checkouts will appear here.</p></div> : <div className="dash-columns">{orders.map(order => <article className="order-card" key={order._id || order.id}><span className="eyebrow">{order.orderCode}</span><h3>{order.shop?.name || 'Neighbourhood shop'}</h3><p>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</p><div className="eta"><Clock3/><div><small>ORDER STATUS</small><b>{order.status.replaceAll('_', ' ')}</b></div></div><p><MapPin size={14}/> {order.deliveryAddress}</p><b>Total: {kes(order.totalKes)}</b><small className="disclaimer">Live rider GPS is not enabled yet.</small></article>)}</div>}
+        {!user ? <div className="panel"><p>Sign in to view your orders.</p><button className="primary-btn" onClick={() => setAuthMode('signin')}>Sign in</button></div> : orders.length === 0 ? <div className="panel"><h2>No orders yet</h2><p>Your completed checkouts will appear here.</p></div> : <div className="dash-columns">{orders.map(order => <article className="order-card" key={order._id || order.id}><span className="eyebrow">{order.orderCode}</span><h3>{order.shop?.name || 'Neighbourhood shop'}</h3><p>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</p><div className="eta"><Clock3/><div><small>ORDER STATUS</small><b>{order.status.replaceAll('_', ' ')}</b></div></div><p><MapPin size={14}/> {order.deliveryAddress}</p><b>Total: {kes(order.totalKes)}</b>{['picked_up', 'on_the_way'].includes(order.status) && <div className="rider"><span><small>Rider location</small>{orderLocations[order._id || order.id] ? <b>{Number(orderLocations[order._id || order.id].latitude).toFixed(5)}, {Number(orderLocations[order._id || order.id].longitude).toFixed(5)}</b> : <small>Not loaded</small>}</span><button className="add-btn" onClick={() => refreshRiderLocation(order)}>Refresh location</button></div>}{orderLocations[order._id || order.id] && <a className="map-link" href={`https://www.google.com/maps?q=${orderLocations[order._id || order.id].latitude},${orderLocations[order._id || order.id].longitude}`} target="_blank" rel="noreferrer">Open rider location in Maps</a>}</article>)}</div>}
       </section>}
 
       {tab === 'admin' && user?.role === 'admin' && <AdminDashboard />}
