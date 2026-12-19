@@ -210,7 +210,7 @@ router.get('/seller/orders', requireAuth, requireRole('seller'), async (req, res
 router.patch('/seller/orders/:id/status', requireAuth, requireRole('seller'), async (req, res, next) => {
   try {
     const id = objectId.parse(req.params.id);
-    const input = z.object({ status: z.enum(['accepted', 'preparing', 'ready_for_pickup', 'cancelled']) }).parse(req.body);
+    const input = z.object({ status: z.enum(['accepted', 'preparing', 'ready_for_pickup']) }).parse(req.body);
     const shop = await Shop.findOne({ owner: req.user.id });
     if (!shop) return fail(res, 404, 'SHOP_NOT_FOUND', 'Shop not found.');
     const order = await Order.findOneAndUpdate(
