@@ -146,48 +146,75 @@ router.patch('/products/:id', requireAuth, requireRole('seller'), async (req, re
 });
 
 router.post('/orders', requireAuth, async (req, res, next) => {
+  let session;
   try {
-  const input = checkoutInput.parse(req.body);
-  const quantities = new Map();
-  for (const item of input.items) quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
-  const ids = [...quantities.keys()];
-  const session = await mongoose.startSession();
-  let createdOrder;
-  try {
+    const input = checkoutInput.parse(req.body);
+    const quantities = new Map();
+    for (const item of input.items) {
+      quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
+    }
+    const ids = [...quantities.keys()];
+    session = await mongoose.startSession();
+    let createdOrder;
+
     await session.withTransaction(async () => {
-      const products = await Product.find({ _id: { $in: ids }, isAvailable: true }).populate('shop', 'name isVerified isOpen').session(session);
-      if (products.length !== ids.length) throw Object.assign(new Error('One or more products are unavailable.'), { status: 409, code: 'PRODUCT_UNAVAILABLE' });
-      const shopIds = new Set(products.map(p => String(p.shop?._id)));
-      if (shopIds.size !== 1 || products.some(p => !p.shop?.isVerified || !p.shop?.isOpen)) {
+      const products = await Product.find({ _id: { $in: ids }, isAvailable: true })
+        .populate('shop', 'name isVerified isOpen')
+        .session(session);
+
+      if (products.length !== ids.length) {
+        throw Object.assign(new Error('One or more products are unavailable.'), { status: 409, code: 'PRODUCT_UNAVAILABLE' });
+      }
+
+      const shopIds = new Set(products.map(product => String(product.shop?._id)));
+      if (shopIds.size !== 1 || products.some(product => !product.shop?.isVerified || !product.shop?.isOpen)) {
         throw Object.assign(new Error('An order can contain products from one open, verified shop only.'), { status: 409, code: 'ONE_SHOP_ONLY' });
       }
+
       const items = [];
       let subtotalKes = 0;
       for (const product of products) {
         const quantity = quantities.get(String(product.id));
         const updated = await Product.findOneAndUpdate(
           { _id: product.id, shop: product.shop.id, isAvailable: true, stockQuantity: { $gte: quantity } },
-          { $inc: { stockQuantity: -quantity } }, { new: true, session },
+          { $inc: { stockQuantity: -quantity } },
+          { new: true, session },
         );
-        if (!updated) throw Object.assign(new Error(`Not enough stock for ${product.name}.`), { status: 409, code: 'INSUFFICIENT_STOCK' });
-        if (updated.stockQuantity === 0) await Product.updateOne({ _id: product.id }, { $set: { isAvailable: false } }, { session });
+        if (!updated) {
+          throw Object.assign(new Error(`Not enough stock for ${product.name}.`), { status: 409, code: 'INSUFFICIENT_STOCK' });
+        }
+        if (updated.stockQuantity === 0) {
+          await Product.updateOne({ _id: product.id }, { $set: { isAvailable: false } }, { session });
+        }
         subtotalKes += product.priceKes * quantity;
-        items.push({ product: product.id, productName: product.name, quantity, unit: product.unit, unitPriceKes: product.priceKes });
+        items.push({
+          product: product.id,
+          productName: product.name,
+          quantity,
+          unit: product.unit,
+          unitPriceKes: product.priceKes,
+        });
       }
+
       const [order] = await Order.create([{
         orderCode: `MBC-${randomUUID().slice(0, 8).toUpperCase()}`,
-        customer: req.user.id, shop: products[0].shop.id, items,
-        subtotalKes, deliveryFeeKes: DELIVERY_FEE_KES, totalKes: subtotalKes + DELIVERY_FEE_KES,
+        customer: req.user.id,
+        shop: products[0].shop.id,
+        items,
+        subtotalKes,
+        deliveryFeeKes: DELIVERY_FEE_KES,
+        totalKes: subtotalKes + DELIVERY_FEE_KES,
         deliveryAddress: input.deliveryAddress,
       }], { session });
       createdOrder = order;
     });
-    res.status(201).json({ order: createdOrder });
+
+    return res.status(201).json({ order: createdOrder });
   } catch (error) {
     if (error.status) return fail(res, error.status, error.code, error.message);
     return next(error);
   } finally {
-    await session.endSession();
+    if (session) await session.endSession();
   }
 });
 
