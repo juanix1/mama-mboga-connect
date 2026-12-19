@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Bike, CheckCircle2, Clock3, MapPin, Minus, Plus, Search, ShieldCheck, ShoppingBasket, Sprout, Store, Wallet, X } from 'lucide-react';
 import { api, getToken, setToken } from './lib/api';
+import AdminDashboard from './components/AdminDashboard';
+import RiderDashboard from './components/RiderDashboard';
 
 const kes = value => `KSh ${Number(value || 0).toLocaleString('en-KE')}`;
 const categories = ['All', 'Vegetables', 'Fruits'];
@@ -235,6 +237,8 @@ export default function App() {
         <button className={tab === 'market' ? 'active' : ''} onClick={() => setTab('market')}>Marketplace</button>
         <button className={tab === 'orders' ? 'active' : ''} onClick={() => setTab('orders')}>My orders</button>
         {user?.role === 'seller' && <button className={tab === 'dashboard' ? 'active' : ''} onClick={() => setTab('dashboard')}>My business</button>}
+        {user?.role === 'admin' && <button className={tab === 'admin' ? 'active' : ''} onClick={() => setTab('admin')}>Admin dashboard</button>}
+        {user?.role === 'rider' && <button className={tab === 'rider' ? 'active' : ''} onClick={() => setTab('rider')}>Rider dashboard</button>}
       </nav>
       <div className="top-actions">
         <span className="location-pill"><MapPin size={14}/> Githurai 45</span>
@@ -272,6 +276,9 @@ export default function App() {
       {tab === 'orders' && <section className="tracking"><div className="section-head"><div><span className="eyebrow">ORDER HISTORY</span><h1>Your orders</h1><p>See the latest status of your purchases.</p></div></div>
         {!user ? <div className="panel"><p>Sign in to view your orders.</p><button className="primary-btn" onClick={() => setAuthMode('signin')}>Sign in</button></div> : orders.length === 0 ? <div className="panel"><h2>No orders yet</h2><p>Your completed checkouts will appear here.</p></div> : <div className="dash-columns">{orders.map(order => <article className="order-card" key={order.id}><span className="eyebrow">{order.orderCode}</span><h3>{order.shop?.name || 'Neighbourhood shop'}</h3><p>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</p><div className="eta"><Clock3/><div><small>ORDER STATUS</small><b>{order.status.replaceAll('_', ' ')}</b></div></div><p><MapPin size={14}/> {order.deliveryAddress}</p><b>Total: {kes(order.totalKes)}</b><small className="disclaimer">Live rider GPS is not enabled yet.</small></article>)}</div>}
       </section>}
+
+      {tab === 'admin' && user?.role === 'admin' && <AdminDashboard />}
+      {tab === 'rider' && user?.role === 'rider' && <RiderDashboard />}
 
       {tab === 'dashboard' && <section className="dashboard"><span className="eyebrow">SELLER WORKSPACE · GITHURAI 45</span><h1>{myShop?.name || 'Your seller workspace'}</h1>
         {!user ? <div className="panel"><p>Sign in to manage your shop.</p></div> : user.role !== 'seller' ? <div className="panel"><h2>{sellerApplication?.status === 'pending' ? 'Application under review' : 'Become a Mama Mboga seller'}</h2><p>{sellerApplication?.status === 'pending' ? 'Your seller application is being reviewed.' : 'Apply to sell on Mama Mboga Connect. Our team will review your details.'}</p><button className="primary-btn" onClick={applyToSell} disabled={sellerApplication?.status === 'pending'}>{sellerApplication?.status === 'pending' ? 'Application under review' : 'Submit seller application'}</button></div> : !myShop ? <div className="panel"><h2>Create your shop</h2><p>Your seller account is approved. Create your shop profile to start listing produce.</p><button className="primary-btn" onClick={createShop}>Create shop profile</button></div> : <>
