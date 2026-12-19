@@ -14,6 +14,8 @@ A neighbourhood produce marketplace and small-business toolkit, starting with a 
 - Transactional stock decrement and order creation
 - Customer order history, seller order inbox and status updates
 - Seller sales and expense ledger
+- Admin dashboard for marketplace metrics, seller approval, shop verification, user/rider access, product moderation and order oversight
+- Rider workspace for assigned deliveries, pickup/drop-off status and opt-in GPS location sharing
 
 Supabase has been removed from the application path. No legacy Supabase customer, seller, product or order data is being migrated; this is a clean new database.
 
@@ -91,9 +93,9 @@ Remove the temporary admin password from the environment after the bootstrap. Ne
 
 The API calculates prices from database records and applies the KSh 60 delivery fee. It uses a MongoDB transaction to decrement stock and create the order atomically. Stock is checked again during checkout to prevent overselling.
 
-Checkout currently records an order only. M-Pesa collection is not enabled. Seller order status management is available; rider assignment, live GPS sharing and delivery dispatch still need a dedicated workflow.
+Checkout currently records an order only. M-Pesa collection is not enabled. Sellers move orders through accepted, preparing and ready-for-pickup. Admins assign rider accounts; riders confirm pickup, start delivery, share their current GPS location on demand and mark deliveries complete. Customer-facing continuous live map tracking and automatic GPS streaming are not enabled yet.
 
-## Deployment
+## End-to-end test sequence\n\n1. Bootstrap the first administrator with the one-time CLI script. Do not expose admin registration publicly.\n2. Register a customer account and confirm sign-in, marketplace browsing and order history.\n3. Register a second account and submit a seller application.\n4. Sign in as admin, approve the application, then sign in as the seller and create a shop.\n5. Verify the shop in the admin dashboard; create products and add stock. Product photos can currently be supplied as an image URL.\n6. Sign in as customer, add products from that shop to the basket and place an order. Checkout uses a KSh 60 delivery fee and currently records the order without collecting payment.\n7. Sign in as seller and move the order to ready for pickup.\n8. In the admin dashboard, create rider access for a trusted customer account and assign that rider to the ready order.\n9. Sign in as rider, confirm pickup, start delivery, share GPS location and mark the order delivered.\n\nAutomated CI runs the frontend production build, backend syntax checks and backend model tests. A complete browser-based end-to-end test against the deployed Atlas database is still required before production release.\n\n## Deployment
 
 ### Backend
 
