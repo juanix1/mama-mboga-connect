@@ -1,0 +1,301 @@
+import { randomUUID } from 'node:crypto';
+import { Router } from 'express';
+import mongoose from 'mongoose';
+import { z } from 'zod';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { BusinessEntry, Order, Product, RiderLocation, SellerApplication, Shop, User } from '../models/index.js';
+
+const router = Router();
+const DELIVERY_FEE_KES = 60;
+const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid ID.');
+const productInput = z.object({
+  name: z.string().trim().min(2).max(120),
+  category: z.string().trim().min(2).max(60),
+  unit: z.string().trim().min(1).max(24),
+  priceKes: z.number().positive().max(1_000_000),
+  stockQuantity: z.number().min(0).max(1_000_000),
+  imageUrl: z.string().url().max(2048).optional().or(z.literal('')),
+});
+const shopInput = z.object({
+  name: z.string().trim().min(2).max(120),
+  phone: z.string().trim().min(7).max(24),
+  area: z.string().trim().min(2).max(120).default('Githurai 45'),
+  addressText: z.string().trim().max(300).optional().default(''),
+  description: z.string().trim().max(1000).optional().default(''),
+});
+const applicationInput = z.object({
+  shopName: z.string().trim().min(2).max(120),
+  phone: z.string().trim().min(7).max(24),
+  area: z.string().trim().min(2).max(120),
+});
+const checkoutInput = z.object({
+  items: z.array(z.object({ productId: objectId, quantity: z.number().int().min(1).max(100) })).min(1).max(50),
+  deliveryAddress: z.string().trim().min(5).max(500),
+});
+
+function fail(res, status, code, message) {
+  return res.status(status).json({ error: { code, message } });
+}
+
+function publicProduct(product) {
+  return {
+    id: product.id, name: product.name, category: product.category, unit: product.unit,
+    priceKes: product.priceKes, stockQuantity: product.stockQuantity,
+    imageUrl: product.imageUrl, isAvailable: product.isAvailable,
+    shop: product.shop && typeof product.shop === 'object'
+      ? { id: product.shop.id, name: product.shop.name }
+      : undefined,
+  };
+}
+
+router.get('/products', async (req, res, next) => {
+  try {
+    const filter = { isAvailable: true, stockQuantity: { $gt: 0 } };
+    if (req.query.category && req.query.category !== 'All') filter.category = String(req.query.category).slice(0, 60);
+    if (req.query.q) filter.$text = { $search: String(req.query.q).slice(0, 80) };
+    const products = await Product.find(filter).populate({
+      path: 'shop', match: { isVerified: true, isOpen: true }, select: 'name',
+    }).sort({ createdAt: -1 }).limit(100);
+    res.json({ products: products.filter(p => p.shop).map(publicProduct) });
+  } catch (error) { next(error); }
+});
+
+router.get('/shops', async (_req, res, next) => {
+  try {
+    const shops = await Shop.find({ isVerified: true, isOpen: true }).select('name area description').sort({ name: 1 }).limit(100);
+    res.json({ shops });
+  } catch (error) { next(error); }
+});
+
+router.post('/seller-applications', requireAuth, async (req, res, next) => {
+  try {
+    const input = applicationInput.parse(req.body);
+    if (req.user.role !== 'customer' && req.user.role !== 'seller') {
+      return fail(res, 403, 'ROLE_NOT_ELIGIBLE', 'This account cannot submit a seller application.');
+    }
+    const existing = await SellerApplication.findOne({ user: req.user.id });
+    if (existing?.status === 'pending' || existing?.status === 'approved') {
+      return fail(res, 409, 'APPLICATION_EXISTS', 'You already have an active seller application.');
+    }
+    const application = await SellerApplication.findOneAndUpdate(
+      { user: req.user.id }, { ...input, status: 'pending', reviewedBy: null, reviewedAt: null, reviewNote: '' },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+    );
+    res.status(201).json({ application });
+  } catch (error) { next(error); }
+});
+
+router.get('/seller/me', requireAuth, async (req, res, next) => {
+  try {
+    const [application, shop] = await Promise.all([
+      SellerApplication.findOne({ user: req.user.id }),
+      Shop.findOne({ owner: req.user.id }),
+    ]);
+    res.json({ application, shop });
+  } catch (error) { next(error); }
+});
+
+router.post('/shops', requireAuth, requireRole('seller'), async (req, res, next) => {
+  try {
+    const input = shopInput.parse(req.body);
+    if (await Shop.exists({ owner: req.user.id })) return fail(res, 409, 'SHOP_EXISTS', 'Your account already has a shop.');
+    const shop = await Shop.create({ ...input, owner: req.user.id, isVerified: false });
+    res.status(201).json({ shop });
+  } catch (error) { next(error); }
+});
+
+router.patch('/shops/me', requireAuth, requireRole('seller'), async (req, res, next) => {
+  try {
+    const input = shopInput.partial().parse(req.body);
+    const shop = await Shop.findOneAndUpdate({ owner: req.user.id }, { $set: input }, { new: true, runValidators: true });
+    if (!shop) return fail(res, 404, 'SHOP_NOT_FOUND', 'Create your shop profile first.');
+    res.json({ shop });
+  } catch (error) { next(error); }
+});
+
+router.get('/products/mine', requireAuth, requireRole('seller'), async (req, res, next) => {
+  try {
+    const shop = await Shop.findOne({ owner: req.user.id });
+    if (!shop) return fail(res, 404, 'SHOP_NOT_FOUND', 'Create your shop profile first.');
+    const products = await Product.find({ shop: shop.id }).sort({ createdAt: -1 });
+    res.json({ products: products.map(publicProduct) });
+  } catch (error) { next(error); }
+});
+
+router.post('/products', requireAuth, requireRole('seller'), async (req, res, next) => {
+  try {
+    const input = productInput.parse(req.body);
+    const shop = await Shop.findOne({ owner: req.user.id });
+    if (!shop) return fail(res, 404, 'SHOP_NOT_FOUND', 'Create your shop profile first.');
+    const product = await Product.create({ ...input, shop: shop.id, isAvailable: input.stockQuantity > 0 });
+    res.status(201).json({ product: publicProduct(product) });
+  } catch (error) { next(error); }
+});
+
+router.patch('/products/:id', requireAuth, requireRole('seller'), async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const input = productInput.partial().parse(req.body);
+    const shop = await Shop.findOne({ owner: req.user.id });
+    if (!shop) return fail(res, 404, 'SHOP_NOT_FOUND', 'Shop not found.');
+    if (input.stockQuantity !== undefined) input.isAvailable = input.stockQuantity > 0;
+    const product = await Product.findOneAndUpdate({ _id: id, shop: shop.id }, { $set: input }, { new: true, runValidators: true });
+    if (!product) return fail(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found in your shop.');
+    res.json({ product: publicProduct(product) });
+  } catch (error) { next(error); }
+});
+
+router.post('/orders', requireAuth, async (req, res, next) => {
+  const input = checkoutInput.parse(req.body);
+  const quantities = new Map();
+  for (const item of input.items) quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
+  const ids = [...quantities.keys()];
+  const session = await mongoose.startSession();
+  let createdOrder;
+  try {
+    await session.withTransaction(async () => {
+      const products = await Product.find({ _id: { $in: ids }, isAvailable: true }).populate('shop', 'name isVerified isOpen').session(session);
+      if (products.length !== ids.length) throw Object.assign(new Error('One or more products are unavailable.'), { status: 409, code: 'PRODUCT_UNAVAILABLE' });
+      const shopIds = new Set(products.map(p => String(p.shop?._id)));
+      if (shopIds.size !== 1 || products.some(p => !p.shop?.isVerified || !p.shop?.isOpen)) {
+        throw Object.assign(new Error('An order can contain products from one open, verified shop only.'), { status: 409, code: 'ONE_SHOP_ONLY' });
+      }
+      const items = [];
+      let subtotalKes = 0;
+      for (const product of products) {
+        const quantity = quantities.get(String(product.id));
+        const updated = await Product.findOneAndUpdate(
+          { _id: product.id, shop: product.shop.id, isAvailable: true, stockQuantity: { $gte: quantity } },
+          { $inc: { stockQuantity: -quantity } }, { new: true, session },
+        );
+        if (!updated) throw Object.assign(new Error(`Not enough stock for ${product.name}.`), { status: 409, code: 'INSUFFICIENT_STOCK' });
+        if (updated.stockQuantity === 0) await Product.updateOne({ _id: product.id }, { $set: { isAvailable: false } }, { session });
+        subtotalKes += product.priceKes * quantity;
+        items.push({ product: product.id, productName: product.name, quantity, unit: product.unit, unitPriceKes: product.priceKes });
+      }
+      const [order] = await Order.create([{
+        orderCode: `MBC-${randomUUID().slice(0, 8).toUpperCase()}`,
+        customer: req.user.id, shop: products[0].shop.id, items,
+        subtotalKes, deliveryFeeKes: DELIVERY_FEE_KES, totalKes: subtotalKes + DELIVERY_FEE_KES,
+        deliveryAddress: input.deliveryAddress,
+      }], { session });
+      createdOrder = order;
+    });
+    res.status(201).json({ order: createdOrder });
+  } catch (error) {
+    if (error.status) return fail(res, error.status, error.code, error.message);
+    return next(error);
+  } finally {
+    await session.endSession();
+  }
+});
+
+router.get('/orders/mine', requireAuth, async (req, res, next) => {
+  try {
+    const orders = await Order.find({ customer: req.user.id }).populate('shop', 'name').sort({ createdAt: -1 }).limit(50);
+    res.json({ orders });
+  } catch (error) { next(error); }
+});
+
+router.get('/seller/orders', requireAuth, requireRole('seller'), async (req, res, next) => {
+  try {
+    const shop = await Shop.findOne({ owner: req.user.id });
+    if (!shop) return fail(res, 404, 'SHOP_NOT_FOUND', 'Shop not found.');
+    const orders = await Order.find({ shop: shop.id }).populate('customer', 'fullName phone').sort({ createdAt: -1 }).limit(100);
+    res.json({ orders });
+  } catch (error) { next(error); }
+});
+
+router.patch('/seller/orders/:id/status', requireAuth, requireRole('seller'), async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const input = z.object({ status: z.enum(['accepted', 'preparing', 'ready_for_pickup', 'cancelled']) }).parse(req.body);
+    const shop = await Shop.findOne({ owner: req.user.id });
+    if (!shop) return fail(res, 404, 'SHOP_NOT_FOUND', 'Shop not found.');
+    const order = await Order.findOneAndUpdate(
+      { _id: id, shop: shop.id, status: { $in: ['pending', 'accepted', 'preparing'] } },
+      { $set: { status: input.status } }, { new: true, runValidators: true },
+    );
+    if (!order) return fail(res, 404, 'ORDER_NOT_FOUND', 'Order not found or its status can no longer be changed.');
+    res.json({ order });
+  } catch (error) { next(error); }
+});
+
+router.get('/seller/ledger', requireAuth, requireRole('seller'), async (req, res, next) => {
+  try {
+    const shop = await Shop.findOne({ owner: req.user.id });
+    if (!shop) return fail(res, 404, 'SHOP_NOT_FOUND', 'Shop not found.');
+    const entries = await BusinessEntry.find({ shop: shop.id }).sort({ createdAt: -1 }).limit(100);
+    res.json({ entries });
+  } catch (error) { next(error); }
+});
+
+router.post('/seller/ledger', requireAuth, requireRole('seller'), async (req, res, next) => {
+  try {
+    const input = z.object({
+      entryType: z.enum(['sale', 'expense']),
+      description: z.string().trim().min(2).max(300),
+      amountKes: z.number().positive().max(100_000_000),
+    }).parse(req.body);
+    const shop = await Shop.findOne({ owner: req.user.id });
+    if (!shop) return fail(res, 404, 'SHOP_NOT_FOUND', 'Shop not found.');
+    const entry = await BusinessEntry.create({ ...input, shop: shop.id });
+    res.status(201).json({ entry });
+  } catch (error) { next(error); }
+});
+
+router.get('/admin/seller-applications', requireAuth, requireRole('admin'), async (_req, res, next) => {
+  try {
+    const applications = await SellerApplication.find({ status: 'pending' }).populate('user', 'fullName email phone').sort({ createdAt: 1 });
+    res.json({ applications });
+  } catch (error) { next(error); }
+});
+
+router.patch('/admin/seller-applications/:id', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const input = z.object({ decision: z.enum(['approved', 'rejected']), reviewNote: z.string().trim().max(1000).optional().default('') }).parse(req.body);
+    const application = await SellerApplication.findById(id);
+    if (!application || application.status !== 'pending') return fail(res, 404, 'APPLICATION_NOT_FOUND', 'Pending application not found.');
+    application.status = input.decision;
+    application.reviewNote = input.reviewNote;
+    application.reviewedBy = req.user.id;
+    application.reviewedAt = new Date();
+    await application.save();
+    if (input.decision === 'approved') await User.updateOne({ _id: application.user }, { $set: { role: 'seller' } });
+    res.json({ application });
+  } catch (error) { next(error); }
+});
+
+router.patch('/admin/shops/:id/verification', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const input = z.object({ isVerified: z.boolean() }).parse(req.body);
+    const shop = await Shop.findByIdAndUpdate(id, { $set: { isVerified: input.isVerified } }, { new: true });
+    if (!shop) return fail(res, 404, 'SHOP_NOT_FOUND', 'Shop not found.');
+    res.json({ shop });
+  } catch (error) { next(error); }
+});
+
+router.post('/rider/orders/:id/location', requireAuth, requireRole('rider'), async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const input = z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }).parse(req.body);
+    const order = await Order.findOne({ _id: id, rider: req.user.id, status: { $in: ['picked_up', 'on_the_way'] } });
+    if (!order) return fail(res, 404, 'ORDER_NOT_FOUND', 'Active assigned order not found.');
+    const location = await RiderLocation.create({ ...input, order: order.id, rider: req.user.id });
+    res.status(201).json({ location });
+  } catch (error) { next(error); }
+});
+
+router.get('/orders/:id/location', requireAuth, async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const order = await Order.findOne({ _id: id, $or: [{ customer: req.user.id }, { rider: req.user.id }] });
+    if (!order) return fail(res, 404, 'ORDER_NOT_FOUND', 'Order not found.');
+    const location = await RiderLocation.findOne({ order: id }).sort({ recordedAt: -1 });
+    res.json({ location });
+  } catch (error) { next(error); }
+});
+
+export default router;
