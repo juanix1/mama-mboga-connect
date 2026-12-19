@@ -39,7 +39,7 @@ export default function AdminDashboard() {
   const review = async (application, decision) => {
     const reviewNote = decision === 'rejected' ? (window.prompt('Reason for rejection (optional)') || '') : '';
     try {
-      await api(`/admin/seller-applications/${application._id || application._id || application.id}`, { method: 'PATCH', body: { decision, reviewNote } });
+      await api(`/admin/seller-applications/${application._id || application.id}`, { method: 'PATCH', body: { decision, reviewNote } });
       setMessage(`Application ${decision}.`);
       await refresh();
     } catch (error) { setMessage(error.message); }
