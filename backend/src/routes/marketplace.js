@@ -348,6 +348,17 @@ router.get('/admin/users', requireAuth, requireRole('admin'), async (req, res, n
   } catch (error) { next(error); }
 });
 
+router.patch('/admin/users/:id/role', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const input = z.object({ role: z.enum(['customer', 'rider']) }).parse(req.body);
+    const user = await User.findByIdAndUpdate(id, { $set: { role: input.role } }, { new: true, runValidators: true })
+      .select('fullName email phone role createdAt');
+    if (!user) return fail(res, 404, 'USER_NOT_FOUND', 'User not found.');
+    res.json({ user });
+  } catch (error) { next(error); }
+});
+
 router.get('/admin/shops', requireAuth, requireRole('admin'), async (_req, res, next) => {
   try {
     const shops = await Shop.find().populate('owner', 'fullName email phone').sort({ createdAt: -1 }).limit(200);
