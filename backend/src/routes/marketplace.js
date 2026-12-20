@@ -31,6 +31,7 @@ const applicationInput = z.object({
 const checkoutInput = z.object({
   items: z.array(z.object({ productId: objectId, quantity: z.number().int().min(1).max(100) })).min(1).max(50),
   deliveryAddress: z.string().trim().min(5).max(500),
+  deliveryLocation: z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }).optional(),
 });
 
 function fail(res, status, code, message) {
@@ -205,6 +206,7 @@ router.post('/orders', requireAuth, async (req, res, next) => {
         deliveryFeeKes: DELIVERY_FEE_KES,
         totalKes: subtotalKes + DELIVERY_FEE_KES,
         deliveryAddress: input.deliveryAddress,
+        ...(input.deliveryLocation ? { deliveryLocation: input.deliveryLocation } : {}),
       }], { session });
       createdOrder = order;
     });
@@ -311,7 +313,11 @@ router.post('/rider/orders/:id/location', requireAuth, requireRole('rider'), asy
     const input = z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }).parse(req.body);
     const order = await Order.findOne({ _id: id, rider: req.user.id, status: { $in: ['picked_up', 'on_the_way'] } });
     if (!order) return fail(res, 404, 'ORDER_NOT_FOUND', 'Active assigned order not found.');
-    const location = await RiderLocation.create({ ...input, order: order.id, rider: req.user.id });
+    const location = await RiderLocation.findOneAndUpdate(
+      { order: order.id, rider: req.user.id },
+      { $set: { ...input, recordedAt: new Date() }, $setOnInsert: { order: order.id, rider: req.user.id } },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+    );
     res.status(201).json({ location });
   } catch (error) { next(error); }
 });
@@ -321,11 +327,45 @@ router.get('/orders/:id/location', requireAuth, async (req, res, next) => {
     const id = objectId.parse(req.params.id);
     const order = await Order.findOne({ _id: id, $or: [{ customer: req.user.id }, { rider: req.user.id }] });
     if (!order) return fail(res, 404, 'ORDER_NOT_FOUND', 'Order not found.');
+    if (!['picked_up', 'on_the_way'].includes(order.status)) {
+      return res.json({ location: null, deliveryLocation: order.deliveryLocation || null, status: order.status });
+    }
     const location = await RiderLocation.findOne({ order: id }).sort({ recordedAt: -1 });
-    res.json({ location });
+    res.json({ location, deliveryLocation: order.deliveryLocation || null, status: order.status });
   } catch (error) { next(error); }
 });
 
+
+router.get('/admin/delivery-map', requireAuth, requireRole('admin'), async (_req, res, next) => {
+  try {
+    const activeStatuses = ['ready_for_pickup', 'picked_up', 'on_the_way'];
+    const orders = await Order.find({ status: { $in: activeStatuses } })
+      .populate('customer', 'fullName phone')
+      .populate('shop', 'name area addressText location')
+      .populate('rider', 'fullName phone')
+      .sort({ updatedAt: -1 }).limit(200);
+    const ids = orders.map(order => order._id);
+    const locations = await RiderLocation.find({ order: { $in: ids } }).sort({ recordedAt: -1 });
+    const latest = new Map();
+    for (const location of locations) {
+      const key = String(location.order);
+      if (!latest.has(key)) latest.set(key, location);
+    }
+    const deliveries = orders.map(order => ({
+      id: String(order._id),
+      orderCode: order.orderCode,
+      status: order.status,
+      deliveryAddress: order.deliveryAddress,
+      deliveryLocation: order.deliveryLocation || null,
+      customer: order.customer,
+      shop: order.shop,
+      rider: order.rider,
+      riderLocation: latest.get(String(order._id)) || null,
+      updatedAt: order.updatedAt,
+    }));
+    res.json({ deliveries });
+  } catch (error) { next(error); }
+});
 
 router.get('/admin/overview', requireAuth, requireRole('admin'), async (_req, res, next) => {
   try {
