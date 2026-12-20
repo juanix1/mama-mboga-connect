@@ -40,6 +40,11 @@ export default function AdminDashboard() {
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    if (section !== 'map') return undefined;
+    const timer = window.setInterval(() => refresh(), 10000);
+    return () => window.clearInterval(timer);
+  }, [section, refresh]);
 
   const review = async (application, decision) => {
     const reviewNote = decision === 'rejected' ? (window.prompt('Reason for rejection (optional)') || '') : '';
