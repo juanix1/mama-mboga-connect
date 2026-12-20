@@ -51,10 +51,25 @@ export default function MapView({ markers = [], center = DEFAULT_CENTER, zoom = 
       }
       bounds.push(point);
     });
-    if (showLine && bounds.length > 1) window.L.polyline(bounds, { color: '#23834b', weight: 4, opacity: 0.75, dashArray: '8 8' }).addTo(layer);
+    let active = true;
+    if (showLine && bounds.length === 2) {
+      const coordinates = bounds.map(([lat, lng]) => `${lng},${lat}`).join(';');
+      fetch(`https://router.project-osrm.org/route/v1/driving/${coordinates}?overview=full&geometries=geojson`)
+        .then(response => response.ok ? response.json() : Promise.reject(new Error('Route service unavailable')))
+        .then(data => {
+          if (!active) return;
+          const route = data.routes?.[0]?.geometry;
+          if (route) window.L.geoJSON(route, { style: { color: '#23834b', weight: 5, opacity: 0.8 } }).addTo(layer);
+          else window.L.polyline(bounds, { color: '#23834b', weight: 4, opacity: 0.65, dashArray: '8 8' }).addTo(layer);
+        })
+        .catch(() => {
+          if (active) window.L.polyline(bounds, { color: '#23834b', weight: 4, opacity: 0.65, dashArray: '8 8' }).addTo(layer);
+        });
+    }
     if (bounds.length > 0 && !onPickRef.current) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
     else if (bounds.length > 0 && markers.length > 1) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
     else if (bounds.length === 0) map.setView(center, zoom);
+    return () => { active = false; };
   }, [markers, center, zoom, showLine]);
 
   return <div className={`map-wrap ${className}`} style={{ height }}><div ref={hostRef} className="leaflet-map" aria-label="Interactive delivery map" /></div>;
