@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 const DEFAULT_CENTER = [-1.2078, 36.9075]; // Approximate Githurai 45 neighbourhood centre.
 
-export default function MapView({ markers = [], center = DEFAULT_CENTER, zoom = 14, onPick, height = 360, className = '' }) {
+export default function MapView({ markers = [], center = DEFAULT_CENTER, zoom = 14, onPick, height = 360, className = '', showLine = false }) {
   const hostRef = useRef(null);
   const mapRef = useRef(null);
   const layerRef = useRef(null);
@@ -51,7 +51,7 @@ export default function MapView({ markers = [], center = DEFAULT_CENTER, zoom = 
       }
       bounds.push(point);
     });
-    if (bounds.length > 1) window.L.polyline(bounds, { color: '#23834b', weight: 4, opacity: 0.75, dashArray: '8 8' }).addTo(layer);
+    if (showLine && bounds.length > 1) window.L.polyline(bounds, { color: '#23834b', weight: 4, opacity: 0.75, dashArray: '8 8' }).addTo(layer);
     if (bounds.length > 0 && !onPickRef.current) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
     else if (bounds.length > 0 && markers.length > 1) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
     else if (bounds.length === 0) map.setView(center, zoom);
