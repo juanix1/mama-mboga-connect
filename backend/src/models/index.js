@@ -78,6 +78,10 @@ const orderSchema = new Schema({
   deliveryFeeKes: { type: Number, required: true, min: 0 },
   totalKes: { type: Number, required: true, min: 0 },
   deliveryAddress: { type: String, trim: true, required: true, maxlength: 500 },
+  deliveryLocation: {
+    latitude: { type: Number, min: -90, max: 90 },
+    longitude: { type: Number, min: -180, max: 180 },
+  },
   deliveredAt: { type: Date, default: null },
 }, { timestamps: true });
 
