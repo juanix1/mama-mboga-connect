@@ -204,7 +204,6 @@ export default function App() {
 
   const placeOrder = async () => {
     if (!deliveryAddress.trim()) return announce('Enter a delivery address or landmark.');
-    if (!deliveryLocation) return announce('Please pin your delivery point on the map or use your current location.');
     try {
       const result = await api('/orders', {
         method: 'POST',
