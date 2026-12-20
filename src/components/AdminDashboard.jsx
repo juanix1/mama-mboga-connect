@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import { Check, RefreshCw, ShieldCheck, Store, Users, Package, Bike, ClipboardList } from 'lucide-react';
+import { Check, RefreshCw, ShieldCheck, Store, Users, Package, Bike, ClipboardList, MapPinned } from 'lucide-react';
+import MapView from './MapView';
 
 const money = value => `KSh ${Number(value || 0).toLocaleString('en-KE')}`;
 const date = value => value ? new Date(value).toLocaleDateString('en-KE') : '—';
@@ -12,6 +13,7 @@ export default function AdminDashboard() {
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [riders, setRiders] = useState([]);
+  const [deliveries, setDeliveries] = useState([]);
   const [users, setUsers] = useState([]);
   const [section, setSection] = useState('overview');
   const [busy, setBusy] = useState(false);
@@ -20,9 +22,9 @@ export default function AdminDashboard() {
   const refresh = useCallback(async () => {
     setBusy(true);
     try {
-      const [overview, applicationData, shopData, orderData, userData, productData] = await Promise.all([
+      const [overview, applicationData, shopData, orderData, userData, productData, deliveryData] = await Promise.all([
         api('/admin/overview'), api('/admin/seller-applications'), api('/admin/shops'),
-        api('/admin/orders'), api('/admin/users'), api('/admin/products'),
+        api('/admin/orders'), api('/admin/users'), api('/admin/products'), api('/admin/delivery-map'),
       ]);
       setMetrics(overview.metrics || {});
       setApplications(applicationData.applications || []);
@@ -30,6 +32,7 @@ export default function AdminDashboard() {
       setProducts(productData.products || []);
       setOrders(orderData.orders || []);
       setUsers(userData.users || []);
+      setDeliveries(deliveryData.deliveries || []);
       setRiders((userData.users || []).filter(user => user.role === 'rider'));
       setMessage('');
     } catch (error) { setMessage(error.message); }
@@ -76,7 +79,14 @@ export default function AdminDashboard() {
   return <section className="dashboard admin-dashboard">
     <div className="admin-heading"><div><span className="eyebrow">CONTROL CENTRE</span><h1>Admin dashboard</h1><p>Manage the Githurai 45 marketplace, sellers and deliveries.</p></div><button className="add-btn" onClick={refresh} disabled={busy}><RefreshCw size={15}/> Refresh</button></div>
     {message && <div className="admin-message" role="status">{message}</div>}
-    <div className="admin-tabs">{[['overview','Overview'],['applications','Seller applications'],['shops','Shops'],['orders','Orders'],['products','Products'],['users','Users & riders']].map(([key,label]) => <button key={key} className={section===key?'selected':''} onClick={()=>setSection(key)}>{label}</button>)}</div>
+    <div className="admin-tabs">{[['overview','Overview'],['map','Live delivery map'],['applications','Seller applications'],['shops','Shops'],['orders','Orders'],['products','Products'],['users','Users & riders']].map(([key,label]) => <button key={key} className={section===key?'selected':''} onClick={()=>setSection(key)}>{label}</button>)}</div>
+    {section === 'map' && <div className="panel admin-live-map"><div className="drawer-head"><div><h2><MapPinned size={18}/> Active delivery locations</h2><p>Customer pins and the latest rider GPS positions. Refresh to update the map.</p></div><button className="add-btn" onClick={refresh} disabled={busy}><RefreshCw size={14}/> Refresh</button></div>
+      <MapView markers={deliveries.flatMap(delivery=>[
+        ...(delivery.deliveryLocation?[{latitude:delivery.deliveryLocation.latitude,longitude:delivery.deliveryLocation.longitude,label:`${delivery.orderCode} · customer destination`}]:[]),
+        ...(delivery.riderLocation?[{latitude:delivery.riderLocation.latitude,longitude:delivery.riderLocation.longitude,label:`${delivery.orderCode} · rider ${delivery.rider?.fullName||''}`}]:[]),
+      ])} height={460}/>
+      {deliveries.length===0?<p>No active deliveries to show.</p>:deliveries.map(delivery=><article className="admin-record" key={delivery.id}><div><b>{delivery.orderCode} · {delivery.status.replaceAll('_',' ')}</b><p>{delivery.customer?.fullName||'Customer'} → {delivery.deliveryAddress}</p><small>Rider: {delivery.rider?.fullName||'Not assigned'} · {delivery.riderLocation?.recordedAt?new Date(delivery.riderLocation.recordedAt).toLocaleTimeString('en-KE'):'No GPS update yet'}</small></div></article>)}
+    </div>}
     {section === 'overview' && <>
       <div className="metrics admin-metrics">{cards.map(([label,value,Icon])=><article className="metric" key={label}><span><Icon size={18}/></span><small>{label}</small><b>{Number(value||0).toLocaleString('en-KE')}</b></article>)}</div>
       <div className="dash-columns"><div className="panel"><h2>Seller applications waiting</h2>{applications.length ? applications.slice(0,5).map(app=><div className="stock-row" key={app._id || app.id}><span>{app.shopName}<small>{app.user?.fullName} · {app.area}</small></span><b>Pending</b></div>):<p>No pending applications.</p>}</div><div className="panel"><h2>Latest orders</h2>{orders.slice(0,5).map(order=><div className="stock-row" key={order._id || order.id}><span>{order.orderCode}<small>{order.customer?.fullName || 'Customer'} · {order.shop?.name || 'Shop'}</small></span><b>{order.status?.replaceAll('_',' ')}</b></div>)}</div></div>
