@@ -3,6 +3,7 @@ import { ArrowRight, Bike, CheckCircle2, Clock3, MapPin, Minus, Plus, Search, Sh
 import { api, getToken, setToken } from './lib/api';
 import AdminDashboard from './components/AdminDashboard';
 import RiderDashboard from './components/RiderDashboard';
+import MapView from './components/MapView';
 
 const kes = value => `KSh ${Number(value || 0).toLocaleString('en-KE')}`;
 const categories = ['All', 'Vegetables', 'Fruits'];
@@ -29,6 +30,9 @@ export default function App() {
   const [sellerOrders, setSellerOrders] = useState([]);
   const [ledger, setLedger] = useState([]);
   const [orderLocations, setOrderLocations] = useState({});
+  const [deliveryPicker, setDeliveryPicker] = useState(false);
+  const [deliveryAddress, setDeliveryAddress] = useState('Githurai 45');
+  const [deliveryLocation, setDeliveryLocation] = useState(null);
 
   const announce = message => {
     setNotice(message);
@@ -190,19 +194,35 @@ export default function App() {
 
   const checkout = async () => {
     if (!user) { setShowCart(false); setAuthMode('signin'); return; }
-    const deliveryAddress = window.prompt('Enter your delivery location in Githurai 45');
-    if (!deliveryAddress) return;
+    setDeliveryPicker(true);
+  };
+
+  const placeOrder = async () => {
+    if (!deliveryAddress.trim()) return announce('Enter a delivery address or landmark.');
     try {
       const result = await api('/orders', {
         method: 'POST',
-        body: { items: cartItems.map(product => ({ productId: product.id, quantity: cart[product.id] })), deliveryAddress },
+        body: {
+          items: cartItems.map(product => ({ productId: product.id, quantity: cart[product.id] })),
+          deliveryAddress: deliveryAddress.trim(),
+          ...(deliveryLocation ? { deliveryLocation } : {}),
+        },
       });
       setCart({});
       setShowCart(false);
+      setDeliveryPicker(false);
       announce('Order ' + result.order.orderCode + ' placed successfully.');
       await loadMarket();
       await loadAccount();
     } catch (error) { announce(error.message); }
+  };
+
+  const useCurrentDeliveryLocation = () => {
+    if (!navigator.geolocation) return announce('Location is not supported on this device.');
+    navigator.geolocation.getCurrentPosition(position => {
+      setDeliveryLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+      announce('Your current location has been pinned.');
+    }, error => announce(error.code === 1 ? 'Please allow location access, or tap the map to place a pin.' : error.message), { enableHighAccuracy: true, timeout: 12000 });
   };
 
   const refreshRiderLocation = async order => {
@@ -212,6 +232,20 @@ export default function App() {
       if (!result.location) announce('The rider has not shared a location yet.');
     } catch (error) { announce(error.message); }
   };
+
+  useEffect(() => {
+    if (tab !== 'orders' || !orders.some(order => ['picked_up', 'on_the_way'].includes(order.status))) return undefined;
+    const poll = () => orders.filter(order => ['picked_up', 'on_the_way'].includes(order.status)).forEach(async order => {
+      try {
+        const id = order._id || order.id;
+        const result = await api('/orders/' + id + '/location');
+        setOrderLocations(current => ({ ...current, [id]: result.location || null }));
+      } catch { /* Keep the last known position if a brief network request fails. */ }
+    });
+    poll();
+    const timer = window.setInterval(poll, 6000);
+    return () => window.clearInterval(timer);
+  }, [tab, orders]);
 
   const updateOrderStatus = async (order, status) => {
     try {
@@ -284,7 +318,10 @@ export default function App() {
       </>}
 
       {tab === 'orders' && <section className="tracking"><div className="section-head"><div><span className="eyebrow">ORDER HISTORY</span><h1>Your orders</h1><p>See the latest status of your purchases.</p></div></div>
-        {!user ? <div className="panel"><p>Sign in to view your orders.</p><button className="primary-btn" onClick={() => setAuthMode('signin')}>Sign in</button></div> : orders.length === 0 ? <div className="panel"><h2>No orders yet</h2><p>Your completed checkouts will appear here.</p></div> : <div className="dash-columns">{orders.map(order => <article className="order-card" key={order._id || order.id}><span className="eyebrow">{order.orderCode}</span><h3>{order.shop?.name || 'Neighbourhood shop'}</h3><p>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</p><div className="eta"><Clock3/><div><small>ORDER STATUS</small><b>{order.status.replaceAll('_', ' ')}</b></div></div><p><MapPin size={14}/> {order.deliveryAddress}</p><b>Total: {kes(order.totalKes)}</b>{['picked_up', 'on_the_way'].includes(order.status) && <div className="rider"><span><small>Rider location</small>{orderLocations[order._id || order.id] ? <b>{Number(orderLocations[order._id || order.id].latitude).toFixed(5)}, {Number(orderLocations[order._id || order.id].longitude).toFixed(5)}</b> : <small>Not loaded</small>}</span><button className="add-btn" onClick={() => refreshRiderLocation(order)}>Refresh location</button></div>}{orderLocations[order._id || order.id] && <a className="map-link" href={`https://www.google.com/maps?q=${orderLocations[order._id || order.id].latitude},${orderLocations[order._id || order.id].longitude}`} target="_blank" rel="noreferrer">Open rider location in Maps</a>}</article>)}</div>}
+        {!user ? <div className="panel"><p>Sign in to view your orders.</p><button className="primary-btn" onClick={() => setAuthMode('signin')}>Sign in</button></div> : orders.length === 0 ? <div className="panel"><h2>No orders yet</h2><p>Your completed checkouts will appear here.</p></div> : <div className="dash-columns">{orders.map(order => <article className="order-card" key={order._id || order.id}><span className="eyebrow">{order.orderCode}</span><h3>{order.shop?.name || 'Neighbourhood shop'}</h3><p>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</p><div className="eta"><Clock3/><div><small>ORDER STATUS</small><b>{order.status.replaceAll('_', ' ')}</b></div></div><p><MapPin size={14}/> {order.deliveryAddress}</p><b>Total: {kes(order.totalKes)}</b>{['picked_up', 'on_the_way'].includes(order.status) && <><div className="rider"><span><small>Rider location</small>{orderLocations[order._id || order.id] ? <b>Updated {new Date(orderLocations[order._id || order.id].recordedAt).toLocaleTimeString('en-KE')}</b> : <small>Waiting for rider GPS…</small>}</span><button className="add-btn" onClick={() => refreshRiderLocation(order)}>Refresh location</button></div><MapView markers={[
+          ...(order.deliveryLocation ? [{ latitude: order.deliveryLocation.latitude, longitude: order.deliveryLocation.longitude, label: 'Your delivery point' }] : []),
+          ...(orderLocations[order._id || order.id] ? [{ latitude: orderLocations[order._id || order.id].latitude, longitude: orderLocations[order._id || order.id].longitude, label: 'Rider location' }] : []),
+        ]} height={260} showLine/><small className="disclaimer">Rider location refreshes automatically while the delivery is active and the rider is sharing GPS.</small></>}</article>)}</div>}
       </section>}
 
       {tab === 'admin' && user?.role === 'admin' && <AdminDashboard />}
@@ -306,6 +343,15 @@ export default function App() {
       {count === 0 ? <p>Your basket is empty. Add fresh produce to get started.</p> : <>{cartItems.map(product => <div className="cart-line" key={product.id}><span>{emojis[product.name] || '🥬'} {product.name}</span><div><button onClick={() => removeFromCart(product.id)}><Minus size={13}/></button> {cart[product.id]} <button onClick={() => addToCart(product)}><Plus size={13}/></button></div><b>{kes(product.priceKes * cart[product.id])}</b></div>)}<div className="cart-total"><span>Subtotal + delivery</span><b>{kes(subtotal + 60)}</b></div><button className="primary-btn full" onClick={checkout}>Place order <ArrowRight size={16}/></button><small className="disclaimer">Delivery fee: KSh 60. Payment collection is not enabled yet. Orders must contain items from one shop.</small></>}
     </aside></div>}
 
+    {deliveryPicker && <div className="overlay" onClick={() => setDeliveryPicker(false)}><section className="auth-modal delivery-picker" role="dialog" aria-modal="true" aria-labelledby="delivery-title" onClick={event => event.stopPropagation()}>
+      <div className="drawer-head"><div><span className="eyebrow">DELIVERY LOCATION</span><h2 id="delivery-title">Pin your drop-off point</h2></div><button className="icon-btn" onClick={() => setDeliveryPicker(false)}><X/></button></div>
+      <p>Enter a landmark or address, then tap the map or drag the pin to the exact delivery point.</p>
+      <label>Delivery address or landmark<input value={deliveryAddress} onChange={event => setDeliveryAddress(event.target.value)} placeholder="House, street, stage or landmark" /></label>
+      <button type="button" className="add-btn" onClick={useCurrentDeliveryLocation}><MapPin size={14}/> Use my current location</button>
+      <MapView center={[-1.2078,36.9075]} markers={deliveryLocation?[{latitude:deliveryLocation.latitude,longitude:deliveryLocation.longitude,label:'Your delivery point',draggable:true}]:[]} onPick={setDeliveryLocation} height={330}/>
+      <small className="disclaimer">{deliveryLocation ? `Pinned: ${deliveryLocation.latitude.toFixed(5)}, ${deliveryLocation.longitude.toFixed(5)}` : 'No map pin selected yet. You can still place an order using the address only.'}</small>
+      <button className="primary-btn full" onClick={placeOrder}>Confirm location & place order <ArrowRight size={16}/></button>
+    </section></div>}
     {authMode && <div className="overlay auth-overlay" onClick={() => !busy && setAuthMode('')}><section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={event => event.stopPropagation()}>
       <div className="drawer-head"><div><span className="eyebrow">MAMA MBOGA CONNECT</span><h2 id="auth-title">{authMode === 'signup' ? 'Create your account' : 'Welcome back'}</h2></div><button className="icon-btn" onClick={() => setAuthMode('')}><X/></button></div>
       <form onSubmit={submitAuth}>{authMode === 'signup' && <label>Full name<input required minLength="2" value={authForm.fullName} onChange={event => setAuthForm({ ...authForm, fullName: event.target.value })}/></label>}
