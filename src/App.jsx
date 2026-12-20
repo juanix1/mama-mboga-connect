@@ -1,53 +1,372 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ShoppingBasket, MapPin, Search, Plus, Minus, ArrowRight, CheckCircle2, Clock3, Bike, Store, TrendingUp, Package, Wallet, Leaf, ShieldCheck, Phone, Navigation, Sprout, CircleUserRound, X } from 'lucide-react'
-import { products as sampleProducts, shops as sampleShops, sampleOrder } from './data'
-import TrackingMap from './components/TrackingMap'
-import { isDemoMode, supabase } from './lib/supabase'
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Bike, CheckCircle2, Clock3, MapPin, Minus, Plus, Search, ShieldCheck, ShoppingBasket, Sprout, Store, Wallet, X } from 'lucide-react';
+import { api, getToken, setToken } from './lib/api';
+import AdminDashboard from './components/AdminDashboard';
+import RiderDashboard from './components/RiderDashboard';
+import MapView from './components/MapView';
 
-const kes = n => `KSh ${Number(n).toLocaleString('en-KE')}`
+const kes = value => `KSh ${Number(value || 0).toLocaleString('en-KE')}`;
+const categories = ['All', 'Vegetables', 'Fruits'];
+const emojis = { Tomatoes: '🍅', 'Sukuma Wiki': '🥬', 'Red Onions': '🧅', Potatoes: '🥔', Avocados: '🥑', Bananas: '🍌', Carrots: '🥕', 'Green Pepper': '🫑' };
 
 export default function App() {
-  const [tab,setTab]=useState('market'),[role,setRole]=useState('customer'),[query,setQuery]=useState(''),[category,setCategory]=useState('All')
-  const [cart,setCart]=useState({}),[showCart,setShowCart]=useState(false),[notice,setNotice]=useState(''),[authMode,setAuthMode]=useState(''),[authEmail,setAuthEmail]=useState(''),[authPassword,setAuthPassword]=useState(''),[authName,setAuthName]=useState(''),[authPhone,setAuthPhone]=useState('')
-  const [products,setProducts]=useState(sampleProducts),[shops,setShops]=useState(sampleShops),[session,setSession]=useState(null),[profile,setProfile]=useState(null),[authBusy,setAuthBusy]=useState(false),[myShop,setMyShop]=useState(null),[sellerRequest,setSellerRequest]=useState(null),[sellerOrders,setSellerOrders]=useState([]),[customerOrders,setCustomerOrders]=useState([]),[businessEntries,setBusinessEntries]=useState([])
-  useEffect(()=>{if(!supabase)return;let alive=true;supabase.auth.getSession().then(({data})=>{if(alive)setSession(data.session)});const {data:{subscription}}=supabase.auth.onAuthStateChange((event,next)=>{setSession(next);if(!next)setProfile(null);if(event==='PASSWORD_RECOVERY')setAuthMode('newpassword')});return()=>{alive=false;subscription.unsubscribe()}},[])
-  useEffect(()=>{if(!supabase)return;let alive=true;(async()=>{const [{data:items,error:itemError},{data:stores,error:storeError}]=await Promise.all([supabase.from('products').select('id,name,category,price_kes,unit,image_url,shops(name)').eq('is_available',true),supabase.from('shops').select('id,name,is_verified').eq('is_verified',true).eq('is_open',true)]);if(!alive)return;if(!itemError)setProducts((items||[]).map(p=>({id:p.id,name:p.name,category:p.category,price:Number(p.price_kes),unit:p.unit,image_url:p.image_url,shop:p.shops?.name||'Local shop',emoji:({Tomatoes:'🍅','Sukuma Wiki':'🥬','Red Onions':'🧅',Potatoes:'🥔',Avocados:'🥑',Bananas:'🍌',Carrots:'🥕','Green Pepper':'🫑'})[p.name]||'🥬'})));if(!storeError)setShops((stores||[]).map(s=>({id:s.id,name:s.name,initials:s.name.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase(),rating:'New',distance:'Nearby',items:0,verified:true})))})();return()=>{alive=false}},[])
-  useEffect(()=>{if(!supabase||!session?.user)return;supabase.from('profiles').select('*').eq('id',session.user.id).maybeSingle().then(({data})=>{setProfile(data);if(data?.role==='seller')setRole('seller')})},[session])
-  useEffect(()=>{if(!supabase||!session?.user){setCustomerOrders([]);return}let alive=true;const load=async()=>{const {data}=await supabase.from('orders').select('id,order_code,status,total_kes,delivery_fee_kes,delivery_address,created_at,shops(name),order_items(product_name,quantity)').eq('customer_id',session.user.id).order('created_at',{ascending:false}).limit(20);if(alive)setCustomerOrders(data||[])};load();const channel=supabase.channel('customer-orders-'+session.user.id).on('postgres_changes',{event:'*',schema:'public',table:'orders',filter:'customer_id=eq.'+session.user.id},load).subscribe();return()=>{alive=false;supabase.removeChannel(channel)}},[session])
-  const loadSellerWorkspace=async()=>{if(!supabase||!session?.user)return;const [{data:store},{data:req}]=await Promise.all([supabase.from('shops').select('*').eq('owner_id',session.user.id).maybeSingle(),supabase.from('seller_requests').select('*').eq('user_id',session.user.id).maybeSingle()]);setMyShop(store||null);setSellerRequest(req||null);if(store){const {data:orders}=await supabase.from('orders').select('id,order_code,status,total_kes,created_at,delivery_address,order_items(product_name,quantity)').eq('shop_id',store.id).order('created_at',{ascending:false}).limit(20);setSellerOrders(orders||[]);const {data:entries}=await supabase.from('business_entries').select('id,entry_type,description,amount_kes,created_at').eq('shop_id',store.id).order('created_at',{ascending:false}).limit(30);setBusinessEntries(entries||[]);const {data:ownProducts}=await supabase.from('products').select('id,name,category,price_kes,unit,image_url,stock_quantity,is_available,shops(name)').eq('shop_id',store.id);if(ownProducts)setProducts(old=>[...old.filter(p=>!ownProducts.some(x=>x.id===p.id)),...ownProducts.map(p=>({id:p.id,name:p.name,category:p.category,price:Number(p.price_kes),unit:p.unit,image_url:p.image_url,shop:store.name,emoji:'🥬',stock_quantity:p.stock_quantity,is_available:p.is_available}))])}}
-  useEffect(()=>{if(session?.user)loadSellerWorkspace()},[session])
-  const applySeller=async()=>{if(!session){announce('Create an account or sign in first.');return}const shop_name=window.prompt('Your shop name');if(!shop_name)return;const phone=window.prompt('Your M-Pesa or contact phone number');if(!phone)return;const area=window.prompt('Your location in Githurai 45', 'Githurai 45')||'Githurai 45';const {error}=await supabase.from('seller_requests').insert({user_id:session.user.id,shop_name,phone,area});if(error)announce(error.message);else{announce('Seller application submitted. It will be reviewed before your shop goes public.');loadSellerWorkspace()}}
-  const chooseImage=()=>new Promise(resolve=>{const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.onchange=()=>resolve(input.files?.[0]||null);input.click()});
-  const uploadProductImage=async(file)=>{if(!file)return null;if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024){announce('Choose a JPG, PNG or WebP image under 5 MB.');return undefined}const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';const path=myShop.id+'/'+crypto.randomUUID()+'.'+ext;const {error}=await supabase.storage.from('product-images').upload(path,file,{contentType:file.type,upsert:false});if(error){announce(error.message);return undefined}return supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl};
-  const addProduct=async()=>{if(!myShop)return;const name=window.prompt('Produce name');if(!name)return;const price=Number(window.prompt('Price in KSh'));if(!Number.isFinite(price)||price<=0)return announce('Enter a valid price.');const unit=window.prompt('Unit (kg, bunch, piece, crate)','kg')||'kg';const category=window.prompt('Category: Vegetables or Fruits','Vegetables')||'Vegetables';const stock_quantity=Number(window.prompt('Available quantity','10'));if(!Number.isFinite(stock_quantity)||stock_quantity<0)return announce('Enter a valid stock quantity.');const file=await chooseImage();const image_url=await uploadProductImage(file);if(image_url===undefined)return;const {error}=await supabase.from('products').insert({shop_id:myShop.id,name,price_kes:price,unit,category,stock_quantity,image_url,is_available:stock_quantity>0});if(error)announce(error.message);else{announce('Product added to your shop.');loadSellerWorkspace()}}
-  const editProduct=async(product)=>{const name=window.prompt('Produce name',product.name);if(!name)return;const price=Number(window.prompt('Price in KSh',String(product.price)));if(!Number.isFinite(price)||price<=0)return announce('Enter a valid price.');const stock_quantity=Number(window.prompt('Stock quantity',String(product.stock_quantity??0)));if(!Number.isFinite(stock_quantity)||stock_quantity<0)return announce('Enter a valid stock quantity.');const {error}=await supabase.from('products').update({name,price_kes:price,stock_quantity,is_available:stock_quantity>0,updated_at:new Date().toISOString()}).eq('id',product.id);if(error)announce(error.message);else{announce('Product updated.');loadSellerWorkspace()}}
-  const addBusinessEntry=async()=>{if(!myShop)return;const entry_type=window.prompt('Record type: sale or expense','sale');if(!['sale','expense'].includes(entry_type))return;const description=window.prompt('Short description');if(!description)return;const amount_kes=Number(window.prompt('Amount in KSh'));if(!Number.isFinite(amount_kes)||amount_kes<=0)return announce('Enter a valid amount.');const {error}=await supabase.from('business_entries').insert({shop_id:myShop.id,entry_type,description,amount_kes});if(error)announce(error.message);else{announce('Business entry saved.');loadSellerWorkspace()}};
-  const changeOrderStatus=async(order,status)=>{const {error}=await supabase.from('orders').update({status,updated_at:new Date().toISOString()}).eq('id',order.id);if(error)announce(error.message);else{announce('Order updated.');loadSellerWorkspace()}}
-  const checkout=async()=>{if(!session){announce('Sign in before checkout.');return}const delivery_address=window.prompt('Enter your delivery location in Githurai 45');if(!delivery_address)return;const p_items=products.filter(p=>cart[p.id]>0).map(p=>({product_id:p.id,quantity:cart[p.id]}));const {data,error}=await supabase.rpc('create_market_order',{p_items,p_delivery_address:delivery_address});if(error){announce(error.message);return}setCart({});setShowCart(false);announce('Order '+data[0].order_code+' placed. Payment is not collected yet.')}
-  const authenticate=async(e)=>{e?.preventDefault();if(!supabase){announce('Account service is not configured. Please contact support.');return}if(!authEmail.trim()){announce('Enter your email address.');return}if(['signin','signup','newpassword'].includes(authMode)&&!authPassword){announce('Enter your password.');return}if(['signup','newpassword'].includes(authMode)&&authPassword.length<6){announce('Password must be at least 6 characters.');return}setAuthBusy(true);try{let result;if(authMode==='reset'){result=await supabase.auth.resetPasswordForEmail(authEmail.trim(),{redirectTo:window.location.origin});if(result.error)throw result.error;announce('Password reset link sent. Check your email inbox and spam folder.');setAuthMode('signin')}else if(authMode==='newpassword'){result=await supabase.auth.updateUser({password:authPassword});if(result.error)throw result.error;announce('Your password has been updated. You can now sign in.');setAuthMode('signin')}else if(authMode==='signup'){result=await supabase.auth.signUp({email:authEmail.trim(),password:authPassword,options:{data:{full_name:authName.trim(),phone:authPhone.trim()}}});if(result.error)throw result.error;if(!result.data.session)announce('Account created. Check your email for a confirmation link, then sign in.');else announce('Account created and signed in.');setAuthMode('')}else{result=await supabase.auth.signInWithPassword({email:authEmail.trim(),password:authPassword});if(result.error)throw result.error;announce('You are signed in.');setAuthMode('')}setAuthPassword('')}catch(e){announce(e.message||'Authentication failed.')}finally{setAuthBusy(false)}}
-  const filtered=useMemo(()=>products.filter(p=>(category==='All'||p.category===category)&&(p.name.toLowerCase().includes(query.toLowerCase())||p.shop.toLowerCase().includes(query.toLowerCase()))),[query,category])
-  const count=Object.values(cart).reduce((a,b)=>a+b,0),subtotal=products.reduce((s,p)=>s+(cart[p.id]||0)*p.price,0)
-  const add=id=>{const chosen=products.find(p=>p.id===id);const other=products.find(p=>cart[p.id]>0&&p.shop!==chosen?.shop);if(other){announce('One order can contain items from one shop only. Clear your basket to shop from '+chosen.shop+'.');return}setCart(c=>({...c,[id]:(c[id]||0)+1}))},remove=id=>setCart(c=>({...c,[id]:Math.max(0,(c[id]||0)-1)}))
-  const announce=m=>{setNotice(m);setTimeout(()=>setNotice(''),3000)}
-  const switchRole=()=>{if(!session){announce('Please sign in first.');return}if(profile?.role!=='seller'){announce('Seller access requires seller approval.');return}const next=role==='customer'?'seller':'customer';setRole(next);setTab(next==='seller'?'dashboard':'market')}
+  const [tab, setTab] = useState('market');
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('All');
+  const [products, setProducts] = useState([]);
+  const [shops, setShops] = useState([]);
+  const [cart, setCart] = useState({});
+  const [showCart, setShowCart] = useState(false);
+  const [user, setUser] = useState(null);
+  const [authMode, setAuthMode] = useState('');
+  const [authForm, setAuthForm] = useState({ fullName: '', email: '', phone: '', password: '' });
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [sellerApplication, setSellerApplication] = useState(null);
+  const [myShop, setMyShop] = useState(null);
+  const [myProducts, setMyProducts] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [sellerOrders, setSellerOrders] = useState([]);
+  const [ledger, setLedger] = useState([]);
+  const [orderLocations, setOrderLocations] = useState({});
+  const [deliveryPicker, setDeliveryPicker] = useState(false);
+  const [deliveryAddress, setDeliveryAddress] = useState('Githurai 45');
+  const [deliveryLocation, setDeliveryLocation] = useState(null);
+
+  const announce = message => {
+    setNotice(message);
+    window.clearTimeout(announce.timer);
+    announce.timer = window.setTimeout(() => setNotice(''), 3500);
+  };
+
+  const loadMarket = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [productResult, shopResult] = await Promise.all([api('/products'), api('/shops')]);
+      setProducts(productResult.products || []);
+      setShops(shopResult.shops || []);
+    } catch (error) {
+      announce(error.message);
+      setProducts([]);
+      setShops([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadAccount = useCallback(async () => {
+    if (!getToken()) {
+      setUser(null);
+      setSellerApplication(null);
+      setMyShop(null);
+      setOrders([]);
+      return;
+    }
+    try {
+      const [{ user: currentUser }, seller, customerOrders] = await Promise.all([
+        api('/auth/me'), api('/seller/me'), api('/orders/mine'),
+      ]);
+      setUser(currentUser);
+      setSellerApplication(seller.application);
+      setMyShop(seller.shop);
+      setOrders(customerOrders.orders || []);
+      if (currentUser.role === 'seller') {
+        const [productResult, orderResult, ledgerResult] = await Promise.all([
+          api('/products/mine'), api('/seller/orders'), api('/seller/ledger'),
+        ]);
+        setMyProducts(productResult.products || []);
+        setSellerOrders(orderResult.orders || []);
+        setLedger(ledgerResult.entries || []);
+      } else {
+        setMyProducts([]);
+        setSellerOrders([]);
+        setLedger([]);
+      }
+    } catch (error) {
+      setUser(null);
+      setToken(null);
+      announce(error.message);
+    }
+  }, []);
+
+  useEffect(() => { loadMarket(); }, [loadMarket]);
+  useEffect(() => { loadAccount(); }, [loadAccount]);
+  useEffect(() => {
+    if (tab !== 'orders' || !user) return undefined;
+    const timer = window.setInterval(async () => { try { const result = await api('/orders/mine'); setOrders(result.orders || []); } catch { /* Preserve the last order list during transient network errors. */ } }, 30000);
+    return () => window.clearInterval(timer);
+  }, [tab, user, loadAccount]);
+
+  const filtered = useMemo(() => products.filter(product =>
+    (category === 'All' || product.category === category) &&
+    (product.name.toLowerCase().includes(query.toLowerCase()) || product.shop?.name?.toLowerCase().includes(query.toLowerCase()))
+  ), [products, query, category]);
+  const cartItems = products.filter(product => (cart[product.id] || 0) > 0);
+  const count = Object.values(cart).reduce((sum, quantity) => sum + quantity, 0);
+  const subtotal = cartItems.reduce((sum, product) => sum + product.priceKes * cart[product.id], 0);
+
+  const addToCart = product => {
+    const existing = cartItems.find(item => item.shop?.id !== product.shop?.id);
+    if (existing) return announce('One order can contain products from one shop only. Clear your basket to choose another shop.');
+    setCart(current => ({ ...current, [product.id]: (current[product.id] || 0) + 1 }));
+  };
+  const removeFromCart = id => setCart(current => ({ ...current, [id]: Math.max(0, (current[id] || 0) - 1) }));
+
+  const submitAuth = async event => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const path = authMode === 'signup' ? '/auth/register' : '/auth/login';
+      const result = await api(path, { method: 'POST', body: authMode === 'signup' ? authForm : { email: authForm.email, password: authForm.password } });
+      setToken(result.token);
+      setUser(result.user);
+      setAuthMode('');
+      setAuthForm({ fullName: '', email: '', phone: '', password: '' });
+      announce(authMode === 'signup' ? 'Your account has been created.' : 'Welcome back.');
+      await loadAccount();
+    } catch (error) {
+      announce(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signOut = () => {
+    setToken(null);
+    setUser(null);
+    setOrders([]);
+    setTab('market');
+    announce('You have signed out.');
+  };
+
+  const applyToSell = async () => {
+    if (!user) return setAuthMode('signin');
+    const shopName = window.prompt('What is your shop name?');
+    if (!shopName) return;
+    const phone = window.prompt('Your contact phone number');
+    if (!phone) return;
+    const area = window.prompt('Your location', 'Githurai 45') || 'Githurai 45';
+    try {
+      await api('/seller-applications', { method: 'POST', body: { shopName, phone, area } });
+      announce('Seller application submitted for review.');
+      await loadAccount();
+    } catch (error) { announce(error.message); }
+  };
+
+  const createShop = async () => {
+    const name = window.prompt('Shop name');
+    if (!name) return;
+    const phone = window.prompt('Shop phone number');
+    if (!phone) return;
+    const addressText = window.prompt('Market stall, landmark or address', 'Githurai 45') || '';
+    try {
+      await api('/shops', { method: 'POST', body: { name, phone, addressText, area: 'Githurai 45' } });
+      announce('Shop created. It must be verified before appearing in the marketplace.');
+      await loadAccount();
+    } catch (error) { announce(error.message); }
+  };
+
+  const addProduct = async () => {
+    const name = window.prompt('Produce name');
+    if (!name) return;
+    const priceKes = Number(window.prompt('Price in KSh'));
+    if (!Number.isFinite(priceKes) || priceKes <= 0) return announce('Enter a valid price.');
+    const stockQuantity = Number(window.prompt('Available stock quantity', '10'));
+    if (!Number.isFinite(stockQuantity) || stockQuantity < 0) return announce('Enter a valid stock quantity.');
+    const unit = window.prompt('Unit (kg, bunch, piece, crate)', 'kg') || 'kg';
+    const category = window.prompt('Category: Vegetables or Fruits', 'Vegetables') || 'Vegetables';
+    const imageUrl = window.prompt('Product image URL (optional; leave blank to use the produce icon)', '') || '';
+    try {
+      await api('/products', { method: 'POST', body: { name, priceKes, stockQuantity, unit, category, imageUrl } });
+      announce('Product added.');
+      await loadAccount();
+    } catch (error) { announce(error.message); }
+  };
+
+  const updateProduct = async product => {
+    const priceKes = Number(window.prompt('Price in KSh', String(product.priceKes)));
+    if (!Number.isFinite(priceKes) || priceKes <= 0) return announce('Enter a valid price.');
+    const stockQuantity = Number(window.prompt('Stock quantity', String(product.stockQuantity)));
+    if (!Number.isFinite(stockQuantity) || stockQuantity < 0) return announce('Enter a valid stock quantity.');
+    try {
+      await api('/products/' + product.id, { method: 'PATCH', body: { priceKes, stockQuantity } });
+      announce('Product updated.');
+      await loadAccount();
+      await loadMarket();
+    } catch (error) { announce(error.message); }
+  };
+
+  const checkout = async () => {
+    if (!user) { setShowCart(false); setAuthMode('signin'); return; }
+    setDeliveryPicker(true);
+  };
+
+  const placeOrder = async () => {
+    if (!deliveryAddress.trim()) return announce('Enter a delivery address or landmark.');
+    if (!deliveryLocation) return announce('Please pin your delivery point on the map or use your current location.');
+    try {
+      const result = await api('/orders', {
+        method: 'POST',
+        body: {
+          items: cartItems.map(product => ({ productId: product.id, quantity: cart[product.id] })),
+          deliveryAddress: deliveryAddress.trim(),
+          ...(deliveryLocation ? { deliveryLocation } : {}),
+        },
+      });
+      setCart({});
+      setShowCart(false);
+      setDeliveryPicker(false);
+      announce('Order ' + result.order.orderCode + ' placed successfully.');
+      await loadMarket();
+      await loadAccount();
+    } catch (error) { announce(error.message); }
+  };
+
+  const useCurrentDeliveryLocation = () => {
+    if (!navigator.geolocation) return announce('Location is not supported on this device.');
+    navigator.geolocation.getCurrentPosition(position => {
+      setDeliveryLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+      announce('Your current location has been pinned.');
+    }, error => announce(error.code === 1 ? 'Please allow location access, or tap the map to place a pin.' : error.message), { enableHighAccuracy: true, timeout: 12000 });
+  };
+
+  const refreshRiderLocation = async order => {
+    try {
+      const result = await api('/orders/' + (order._id || order.id) + '/location');
+      setOrderLocations(current => ({ ...current, [order._id || order.id]: result.location || null }));
+      if (!result.location) announce('The rider has not shared a location yet.');
+    } catch (error) { announce(error.message); }
+  };
+
+  useEffect(() => {
+    if (tab !== 'orders' || !orders.some(order => ['picked_up', 'on_the_way'].includes(order.status))) return undefined;
+    const poll = () => orders.filter(order => ['picked_up', 'on_the_way'].includes(order.status)).forEach(async order => {
+      try {
+        const id = order._id || order.id;
+        const result = await api('/orders/' + id + '/location');
+        setOrderLocations(current => ({ ...current, [id]: result.location || null }));
+      } catch { /* Keep the last known position if a brief network request fails. */ }
+    });
+    poll();
+    const timer = window.setInterval(poll, 10000);
+    return () => window.clearInterval(timer);
+  }, [tab, orders]);
+
+  const updateOrderStatus = async (order, status) => {
+    try {
+      await api('/seller/orders/' + (order._id || order.id) + '/status', { method: 'PATCH', body: { status } });
+      announce('Order status updated.');
+      await loadAccount();
+    } catch (error) { announce(error.message); }
+  };
+
+  const addLedgerEntry = async () => {
+    const entryType = window.prompt('Record type: sale or expense', 'sale');
+    if (!['sale', 'expense'].includes(entryType)) return;
+    const description = window.prompt('Short description');
+    if (!description) return;
+    const amountKes = Number(window.prompt('Amount in KSh'));
+    if (!Number.isFinite(amountKes) || amountKes <= 0) return announce('Enter a valid amount.');
+    try {
+      await api('/seller/ledger', { method: 'POST', body: { entryType, description, amountKes } });
+      announce('Business entry saved.');
+      await loadAccount();
+    } catch (error) { announce(error.message); }
+  };
+
+  const sales = ledger.filter(entry => entry.entryType === 'sale').reduce((sum, entry) => sum + entry.amountKes, 0);
+  const expenses = ledger.filter(entry => entry.entryType === 'expense').reduce((sum, entry) => sum + entry.amountKes, 0);
+
   return <div className="app-shell">
-    <header className="topbar"><a className="brand" href="#" onClick={e=>{e.preventDefault();setTab('market')}}><span className="brand-mark"><Sprout size={22}/></span><span><b>Mama Mboga</b><small>CONNECT</small></span></a>
-      <nav><button className={tab==='market'?'active':''} onClick={()=>setTab('market')}>Marketplace</button><button className={tab==='tracking'?'active':''} onClick={()=>setTab('tracking')}>Track order</button>{role==='seller'&&<button className={tab==='dashboard'?'active':''} onClick={()=>setTab('dashboard')}>My business</button>}</nav>
-      <div className="top-actions"><span className="location-pill"><MapPin size={14}/> Githurai 45</span><button className="icon-btn" onClick={()=>setShowCart(true)} aria-label="Cart"><ShoppingBasket/>{count>0&&<i>{count}</i>}</button>{session?<><span className="location-pill">{session.user.email}</span><button className="role-toggle" onClick={async()=>{await supabase.auth.signOut();setRole('customer');setTab('market');announce('Signed out.')}}>Sign out</button></>:<><button className="role-toggle auth-btn" disabled={authBusy} onClick={()=>{setAuthMode('signin');setAuthPassword('')}}>Sign in</button><button className="role-toggle auth-btn signup-btn" disabled={authBusy} onClick={()=>{setAuthMode('signup');setAuthPassword('')}}>Create account</button></>}<button className="role-toggle" onClick={switchRole}><CircleUserRound size={15}/>{role==='customer'?'Seller view':'Customer view'}</button></div>
+    <header className="topbar">
+      <a className="brand" href="#" onClick={event => { event.preventDefault(); setTab('market'); }}>
+        <span className="brand-mark"><Sprout size={22}/></span><span><b>Mama Mboga</b><small>CONNECT</small></span>
+      </a>
+      <nav>
+        <button className={tab === 'market' ? 'active' : ''} onClick={() => setTab('market')}>Marketplace</button>
+        <button className={tab === 'orders' ? 'active' : ''} onClick={() => setTab('orders')}>My orders</button>
+        {user?.role === 'seller' && <button className={tab === 'dashboard' ? 'active' : ''} onClick={() => setTab('dashboard')}>My business</button>}
+        {user?.role === 'admin' && <button className={tab === 'admin' ? 'active' : ''} onClick={() => setTab('admin')}>Admin dashboard</button>}
+        {user?.role === 'rider' && <button className={tab === 'rider' ? 'active' : ''} onClick={() => setTab('rider')}>Rider dashboard</button>}
+      </nav>
+      <div className="top-actions">
+        <span className="location-pill"><MapPin size={14}/> Githurai 45</span>
+        <button className="icon-btn" onClick={() => setShowCart(true)} aria-label="Cart"><ShoppingBasket/>{count > 0 && <i>{count}</i>}</button>
+        {user ? <><span className="location-pill">{user.fullName}</span><button className="role-toggle" onClick={signOut}>Sign out</button></> : <><button className="role-toggle auth-btn" onClick={() => setAuthMode('signin')}>Sign in</button><button className="role-toggle auth-btn signup-btn" onClick={() => setAuthMode('signup')}>Create account</button></>}
+      </div>
     </header>
+
     <main className="page">
-      {tab==='market'&&<><section className="hero"><div><span className="eyebrow">FRESH FROM YOUR NEIGHBOURHOOD</span><h1>Your local market,<br/><em>now at your fingertips.</em></h1><p>Shop fresh vegetables and fruits from trusted mama mbogas around Githurai 45. Support local sellers and get your groceries delivered.</p><button className="primary-btn" onClick={()=>document.getElementById('products')?.scrollIntoView({behavior:'smooth'})}>Shop fresh produce <ArrowRight size={17}/></button><div className="stats"><b>Githurai 45</b><span>Our first neighbourhood</span></div></div><div className="hero-art"><div className="produce-bowl">🥑</div><span>🍅</span><span>🥕</span><span>🥬</span><span>🧅</span></div></section>
-      <section className="trust"><div><ShieldCheck/><b>Neighbourhood sellers</b></div><div><Bike/><b>Flexible delivery</b></div><div><Wallet/><b>M-Pesa planned</b></div><div><Sprout/><b>Support local</b></div></section>
-      <section id="products"><div className="section-head"><div><span className="eyebrow">THE NEIGHBOURHOOD MARKET</span><h2>Fresh picks for today</h2><p>Good food, fair prices, right around the corner.</p></div></div><div className="tools"><label className="search"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search tomatoes, sukuma, a shop..."/></label><div className="pills">{['All','Vegetables','Fruits'].map(c=><button className={category===c?'selected':''} onClick={()=>setCategory(c)} key={c}>{c}</button>)}</div></div><div className="product-grid">{filtered.map(p=><article className="product-card" key={p.id}><div className="product-visual">{p.image_url?<img src={p.image_url} alt={p.name} loading="lazy"/>:<span>{p.emoji}</span>}<small>FRESH</small></div><div className="product-info"><small>{p.shop}</small><h3>{p.name}</h3><div className="product-bottom"><b>{kes(p.price)} <small>/ {p.unit}</small></b><button className="add-btn" onClick={()=>add(p.id)}><Plus size={15}/>{cart[p.id]||'Add'}</button></div></div></article>)}</div>{filtered.length===0&&<p>No matching produce found.</p>}</section>
-      <section className="shops"><span className="eyebrow">MEET YOUR LOCAL SELLERS</span><h2>Good people. Fresh produce.</h2><div className="shop-grid">{shops.map(s=><article className="shop-card" key={s.id}><div className="shop-avatar">{s.initials}</div><div><b>{s.name} {s.verified&&<ShieldCheck size={14}/>}</b><small>★ {s.rating} · {s.distance} · {s.items} products</small></div></article>)}</div></section>
-      <section className="seller-cta"><Store size={30}/><div><span className="eyebrow">ARE YOU A MAMA MBOGA?</span><h2>Take your small shop online.</h2><p>Manage stock, record sales and reach more customers.</p></div><button onClick={()=>{if(profile?.role==="seller"){setRole("seller");setTab("dashboard")}else applySeller()}}>{profile?.role==="seller"?"Open seller dashboard":sellerRequest?"Application submitted":"Apply to sell"} <ArrowRight size={16}/></button></section></>}
-      {tab==='tracking'&&<section className="tracking"><div className="section-head"><div><span className="eyebrow">ORDER TRACKING</span><h1>Your orders</h1><p>Order updates refresh automatically while you are signed in.</p></div></div>{!session?<div className="panel"><p>Sign in to view your orders and delivery updates.</p></div>:customerOrders.length===0?<div className="panel"><h2>No orders yet</h2><p>Your completed checkouts will appear here.</p></div>:<div className="dash-columns">{customerOrders.map(o=><article className="order-card" key={o.id}><span className="eyebrow">{o.order_code}</span><h3>{o.shops?.name||'Neighbourhood shop'}</h3><p>{o.order_items?.map(i=>i.product_name+' × '+i.quantity).join(', ')}</p><div className="eta"><Clock3/><div><small>ORDER STATUS</small><b>{o.status.replaceAll('_',' ')}</b></div></div><p><MapPin size={14}/> {o.delivery_address}</p><b>Total: {kes(o.total_kes)}</b><small className="disclaimer">Status updates are live. Rider GPS is not yet enabled.</small></article>)}</div>}</section>}
-      {tab==='dashboard'&&<section className="dashboard"><span className="eyebrow">SELLER WORKSPACE · GITHURAI 45</span><h1>{myShop?.name||'Your seller workspace'}</h1>{!session?<p>Sign in to manage your shop.</p>:profile?.role!=='seller'?<div className="panel"><h2>{sellerRequest?'Application under review':'Become a Mama Mboga seller'}</h2><p>{sellerRequest?'Your seller application is '+sellerRequest.status+'. Once approved, you can create your shop and list produce.':'Apply to sell on Mama Mboga Connect. Our team will review your shop details before enabling seller tools.'}</p><button className="primary-btn" onClick={applySeller}>Submit seller application</button></div>:!myShop?<div className="panel"><h2>Create your shop</h2><p>Your seller account is approved. Create your shop profile to start listing produce.</p><button className="primary-btn" onClick={async()=>{const name=window.prompt('Shop name');if(!name)return;const phone=window.prompt('Shop phone number');if(!phone)return;const address_text=window.prompt('Market stall / landmark / address','Githurai 45');const {error}=await supabase.from('shops').insert({owner_id:session.user.id,name,phone,address_text,area:'Githurai 45',is_verified:false});if(error)announce(error.message);else{announce('Shop profile created. Verification is required before public listing.');loadSellerWorkspace()}}}>Create shop profile</button></div>:<><div className="panel"><h2>Shop status: {myShop.is_verified?'Verified':'Awaiting verification'}</h2><p>{myShop.is_verified?'Your shop can appear in the public marketplace.':'Your shop is private until the platform administrator verifies it.'}</p><button className="primary-btn" onClick={addProduct}> <Plus size={16}/> Add produce</button></div><div className="panel ledger-panel"><div className="drawer-head"><h2>Sales & expenses</h2><button className="add-btn" onClick={addBusinessEntry}><Plus size={14}/> Record entry</button></div><div className="ledger-summary"><span>Sales <b>{kes(businessEntries.filter(x=>x.entry_type==='sale').reduce((n,x)=>n+Number(x.amount_kes),0))}</b></span><span>Expenses <b>{kes(businessEntries.filter(x=>x.entry_type==='expense').reduce((n,x)=>n+Number(x.amount_kes),0))}</b></span><span>Balance <b>{kes(businessEntries.reduce((n,x)=>n+(x.entry_type==='sale'?1:-1)*Number(x.amount_kes),0))}</b></span></div>{businessEntries.length===0?<p>No business entries recorded yet.</p>:businessEntries.map(x=><div className="stock-row" key={x.id}><span>{x.description}<small>{x.entry_type}</small></span><b>{x.entry_type==='expense'?'-':'+'}{kes(x.amount_kes)}</b></div>)}</div><div className="dash-columns"><div className="panel"><h2>Your stock</h2>{products.filter(p=>p.shop===myShop.name).map(p=><div className="stock-row" key={p.id}><span>{p.name}</span><b>{kes(p.price)}/{p.unit}</b><small>{p.stock_quantity??'—'} in stock</small><button className="add-btn" onClick={()=>editProduct(p)}>Edit</button></div>)}</div><div className="panel"><h2>Incoming orders</h2>{sellerOrders.length===0?<p>No real orders yet.</p>:sellerOrders.map(o=><div className="stock-row" key={o.id}><span><b>{o.order_code}</b><small>{o.order_items?.map(i=>i.product_name+' × '+i.quantity).join(', ')}</small></span><div><b>{kes(o.total_kes)}</b><select aria-label="Update order status" value={o.status} onChange={e=>changeOrderStatus(o,e.target.value)}>{['pending','accepted','preparing','ready_for_pickup','picked_up','on_the_way','delivered','cancelled'].map(s=><option key={s} value={s}>{s.replaceAll('_',' ')}</option>)}</select></div></div>)}</div></div></>}</section>}
+      {tab === 'market' && <>
+        <section className="hero">
+          <div><span className="eyebrow">FRESH FROM YOUR NEIGHBOURHOOD</span><h1>Your local market,<br/><em>now at your fingertips.</em></h1>
+            <p>Shop fresh vegetables and fruits from trusted mama mbogas around Githurai 45. Support local sellers and get your groceries delivered.</p>
+            <button className="primary-btn" onClick={() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' })}>Shop fresh produce <ArrowRight size={17}/></button>
+            <div className="stats"><b>Githurai 45</b><span>Our first neighbourhood</span></div>
+          </div>
+          <div className="hero-art"><div className="produce-bowl">🥑</div><span>🍅</span><span>🥕</span><span>🥬</span><span>🧅</span></div>
+        </section>
+        <section className="trust"><div><ShieldCheck/><b>Verified neighbourhood sellers</b></div><div><Bike/><b>Flexible delivery</b></div><div><Wallet/><b>Secure order records</b></div><div><Sprout/><b>Support local</b></div></section>
+        <section id="products">
+          <div className="section-head"><div><span className="eyebrow">THE NEIGHBOURHOOD MARKET</span><h2>Fresh picks for today</h2><p>Good food, fair prices, right around the corner.</p></div></div>
+          <div className="tools"><label className="search"><Search/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search tomatoes, sukuma, a shop..."/></label>
+            <div className="pills">{categories.map(item => <button key={item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div>
+          </div>
+          {loading ? <p>Loading fresh produce…</p> : <div className="product-grid">{filtered.map(product => <article className="product-card" key={product.id}>
+            <div className="product-visual">{product.imageUrl ? <img src={product.imageUrl} alt={product.name} loading="lazy"/> : <span>{emojis[product.name] || '🥬'}</span>}<small>FRESH</small></div>
+            <div className="product-info"><small>{product.shop?.name}</small><h3>{product.name}</h3><div className="product-bottom"><b>{kes(product.priceKes)} <small>/ {product.unit}</small></b><button className="add-btn" onClick={() => addToCart(product)}><Plus size={15}/>{cart[product.id] || 'Add'}</button></div></div>
+          </article>)}</div>}
+          {!loading && filtered.length === 0 && <p>No available produce yet. Approved sellers will appear here when they list stock.</p>}
+        </section>
+        <section className="shops"><span className="eyebrow">MEET YOUR LOCAL SELLERS</span><h2>Good people. Fresh produce.</h2><div className="shop-grid">{shops.map(shop => <article className="shop-card" key={shop.id}><div className="shop-avatar">{shop.name.split(' ').map(word => word[0]).slice(0, 2).join('').toUpperCase()}</div><div><b>{shop.name} <ShieldCheck size={14}/></b><small>{shop.area} · Verified seller</small></div></article>)}</div></section>
+        <section className="seller-cta"><Store size={30}/><div><span className="eyebrow">ARE YOU A MAMA MBOGA?</span><h2>Take your small shop online.</h2><p>Manage stock, record sales and reach more customers.</p></div><button onClick={() => user?.role === 'seller' ? setTab('dashboard') : sellerApplication?.status === 'pending' ? announce('Your seller application is already under review.') : applyToSell()}>{sellerApplication?.status === 'pending' ? 'Application under review' : user?.role === 'seller' ? 'Open seller dashboard' : 'Apply to sell'} <ArrowRight size={16}/></button></section>
+      </>}
+
+      {tab === 'orders' && <section className="tracking"><div className="section-head"><div><span className="eyebrow">ORDER HISTORY</span><h1>Your orders</h1><p>See the latest status of your purchases.</p></div></div>
+        {!user ? <div className="panel"><p>Sign in to view your orders.</p><button className="primary-btn" onClick={() => setAuthMode('signin')}>Sign in</button></div> : orders.length === 0 ? <div className="panel"><h2>No orders yet</h2><p>Your completed checkouts will appear here.</p></div> : <div className="dash-columns">{orders.map(order => <article className="order-card" key={order._id || order.id}><span className="eyebrow">{order.orderCode}</span><h3>{order.shop?.name || 'Neighbourhood shop'}</h3><p>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</p><div className="eta"><Clock3/><div><small>ORDER STATUS</small><b>{order.status.replaceAll('_', ' ')}</b></div></div><p><MapPin size={14}/> {order.deliveryAddress}</p><b>Total: {kes(order.totalKes)}</b>{['picked_up', 'on_the_way'].includes(order.status) && <><div className="rider"><span><small>Rider location</small>{orderLocations[order._id || order.id] ? <b>Updated {new Date(orderLocations[order._id || order.id].recordedAt).toLocaleTimeString('en-KE')}</b> : <small>Waiting for rider GPS…</small>}</span><button className="add-btn" onClick={() => refreshRiderLocation(order)}>Refresh location</button></div><MapView markers={[
+          ...(order.deliveryLocation ? [{ latitude: order.deliveryLocation.latitude, longitude: order.deliveryLocation.longitude, label: 'Your delivery point' }] : []),
+          ...(orderLocations[order._id || order.id] ? [{ latitude: orderLocations[order._id || order.id].latitude, longitude: orderLocations[order._id || order.id].longitude, label: 'Rider location' }] : []),
+        ]} height={260} showLine/><small className="disclaimer">Rider location refreshes automatically while the delivery is active and the rider is sharing GPS.</small></>}</article>)}</div>}
+      </section>}
+
+      {tab === 'admin' && user?.role === 'admin' && <AdminDashboard />}
+      {tab === 'rider' && user?.role === 'rider' && <RiderDashboard />}
+
+      {tab === 'dashboard' && <section className="dashboard"><span className="eyebrow">SELLER WORKSPACE · GITHURAI 45</span><h1>{myShop?.name || 'Your seller workspace'}</h1>
+        {!user ? <div className="panel"><p>Sign in to manage your shop.</p></div> : user.role !== 'seller' ? <div className="panel"><h2>{sellerApplication?.status === 'pending' ? 'Application under review' : 'Become a Mama Mboga seller'}</h2><p>{sellerApplication?.status === 'pending' ? 'Your seller application is being reviewed.' : 'Apply to sell on Mama Mboga Connect. Our team will review your details.'}</p><button className="primary-btn" onClick={applyToSell} disabled={sellerApplication?.status === 'pending'}>{sellerApplication?.status === 'pending' ? 'Application under review' : 'Submit seller application'}</button></div> : !myShop ? <div className="panel"><h2>Create your shop</h2><p>Your seller account is approved. Create your shop profile to start listing produce.</p><button className="primary-btn" onClick={createShop}>Create shop profile</button></div> : <>
+          <div className="panel"><h2>Shop status: {myShop.isVerified ? 'Verified' : 'Awaiting verification'}</h2><p>{myShop.isVerified ? 'Your shop can appear in the public marketplace.' : 'Your shop remains private until an administrator verifies it.'}</p><button className="primary-btn" onClick={addProduct}><Plus size={16}/> Add produce</button></div>
+          <div className="panel ledger-panel"><div className="drawer-head"><h2>Sales & expenses</h2><button className="add-btn" onClick={addLedgerEntry}><Plus size={14}/> Record entry</button></div><div className="ledger-summary"><span>Sales <b>{kes(sales)}</b></span><span>Expenses <b>{kes(expenses)}</b></span><span>Balance <b>{kes(sales - expenses)}</b></span></div>{ledger.map(entry => <div className="stock-row" key={entry.id}><span>{entry.description}<small>{entry.entryType}</small></span><b>{entry.entryType === 'expense' ? '-' : '+'}{kes(entry.amountKes)}</b></div>)}</div>
+          <div className="dash-columns"><div className="panel"><h2>Your stock</h2>{myProducts.map(product => <div className="stock-row" key={product.id}><span>{product.name}</span><b>{kes(product.priceKes)}/{product.unit}</b><small>{product.stockQuantity} in stock</small><button className="add-btn" onClick={() => updateProduct(product)}>Edit</button></div>)}</div>
+            <div className="panel"><h2>Incoming orders</h2>{sellerOrders.length === 0 ? <p>No real orders yet.</p> : sellerOrders.map(order => <div className="stock-row" key={order.id}><span><b>{order.orderCode}</b><small>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</small></span><div><b>{kes(order.totalKes)}</b><select aria-label="Update order status" value={order.status} disabled={['ready_for_pickup', 'picked_up', 'on_the_way', 'delivered', 'cancelled'].includes(order.status)} onChange={event => updateOrderStatus(order, event.target.value)}>{['pending', 'accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'on_the_way', 'delivered', 'cancelled'].map(status => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select></div></div>)}</div>
+          </div>
+        </>}
+      </section>}
     </main>
     <footer><b><Sprout size={17}/> Mama Mboga Connect</b><span>Growing local businesses, one order at a time · Githurai 45 🇰🇪</span></footer>
-    {showCart&&<div className="overlay" onClick={()=>setShowCart(false)}><aside className="cart-drawer" onClick={e=>e.stopPropagation()}><div className="drawer-head"><h2>Your shopping basket</h2><button className="icon-btn" onClick={()=>setShowCart(false)}><X/></button></div>{count===0?<p>Your basket is empty. Add fresh produce to get started.</p>:<>{products.filter(p=>cart[p.id]>0).map(p=><div className="cart-line" key={p.id}><span>{p.emoji} {p.name}</span><div><button onClick={()=>remove(p.id)}><Minus size={13}/></button> {cart[p.id]} <button onClick={()=>add(p.id)}><Plus size={13}/></button></div><b>{kes(p.price*cart[p.id])}</b></div>)}<div className="cart-total"><span>Subtotal + delivery</span><b>{kes(subtotal+60)}</b></div><button className="primary-btn full" onClick={checkout}>Place order <ArrowRight size={16}/></button><small className="disclaimer">Orders are recorded in Supabase. M-Pesa payment is not enabled yet. Orders must contain items from one shop.</small></>}</aside></div>}
-    {authMode&&<div className="overlay auth-overlay" onClick={()=>!authBusy&&setAuthMode('')}><section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={e=>e.stopPropagation()}><div className="drawer-head"><div><span className="eyebrow">MAMA MBOGA CONNECT</span><h2 id="auth-title">{authMode==='signup'?'Create your account':authMode==='reset'?'Reset your password':authMode==='newpassword'?'Choose a new password':'Welcome back'}</h2></div><button className="icon-btn" type="button" aria-label="Close" onClick={()=>setAuthMode('')}><X/></button></div><form onSubmit={authenticate}><label>Email address<input type="email" autoComplete="email" required value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="you@example.com"/></label>{authMode==='signup'&&<><label>Full name<input type="text" autoComplete="name" value={authName} onChange={e=>setAuthName(e.target.value)} placeholder="Your full name"/></label><label>Phone number (optional)<input type="tel" autoComplete="tel" value={authPhone} onChange={e=>setAuthPhone(e.target.value)} placeholder="07xx xxx xxx"/></label></>}{!['reset'].includes(authMode)&&<label>{authMode==='newpassword'?'New password':'Password'}<input type="password" required minLength="6" autoComplete={authMode==='signin'?'current-password':'new-password'} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="At least 6 characters"/></label>}<button className="primary-btn full" type="submit" disabled={authBusy}>{authBusy?'Please wait…':authMode==='signup'?'Create account':authMode==='reset'?'Send reset link':authMode==='newpassword'?'Save new password':'Sign in'}</button></form>{authMode==='signin'&&<p className="auth-switch"><button type="button" onClick={()=>{setAuthMode('reset');setAuthPassword('')}}>Forgot password?</button></p>}{['signin','signup'].includes(authMode)&&<p className="auth-switch">{authMode==='signup'?'Already have an account?':'New to Mama Mboga Connect?'} <button type="button" onClick={()=>{setAuthMode(authMode==='signup'?'signin':'signup');setAuthPassword('')}}>{authMode==='signup'?'Sign in':'Create account'}</button></p>}</section></div>}
-    {notice&&<div className="toast"><CheckCircle2 size={17}/>{notice}</div>}{isDemoMode&&<div className="demo-ribbon">DEMO PREVIEW · Sample shops, products and simulated rider movement</div>}
-  </div>
+
+    {showCart && <div className="overlay" onClick={() => setShowCart(false)}><aside className="cart-drawer" onClick={event => event.stopPropagation()}><div className="drawer-head"><h2>Your shopping basket</h2><button className="icon-btn" onClick={() => setShowCart(false)}><X/></button></div>
+      {count === 0 ? <p>Your basket is empty. Add fresh produce to get started.</p> : <>{cartItems.map(product => <div className="cart-line" key={product.id}><span>{emojis[product.name] || '🥬'} {product.name}</span><div><button onClick={() => removeFromCart(product.id)}><Minus size={13}/></button> {cart[product.id]} <button onClick={() => addToCart(product)}><Plus size={13}/></button></div><b>{kes(product.priceKes * cart[product.id])}</b></div>)}<div className="cart-total"><span>Subtotal + delivery</span><b>{kes(subtotal + 60)}</b></div><button className="primary-btn full" onClick={checkout}>Place order <ArrowRight size={16}/></button><small className="disclaimer">Delivery fee: KSh 60. Payment collection is not enabled yet. Orders must contain items from one shop.</small></>}
+    </aside></div>}
+
+    {deliveryPicker && <div className="overlay" onClick={() => setDeliveryPicker(false)}><section className="auth-modal delivery-picker" role="dialog" aria-modal="true" aria-labelledby="delivery-title" onClick={event => event.stopPropagation()}>
+      <div className="drawer-head"><div><span className="eyebrow">DELIVERY LOCATION</span><h2 id="delivery-title">Pin your drop-off point</h2></div><button className="icon-btn" onClick={() => setDeliveryPicker(false)}><X/></button></div>
+      <p>Enter a landmark or address, then tap the map or drag the pin to the exact delivery point.</p>
+      <label>Delivery address or landmark<input value={deliveryAddress} onChange={event => setDeliveryAddress(event.target.value)} placeholder="House, street, stage or landmark" /></label>
+      <button type="button" className="add-btn" onClick={useCurrentDeliveryLocation}><MapPin size={14}/> Use my current location</button>
+      <MapView center={[-1.2078,36.9075]} markers={deliveryLocation?[{latitude:deliveryLocation.latitude,longitude:deliveryLocation.longitude,label:'Your delivery point',draggable:true}]:[]} onPick={setDeliveryLocation} height={330}/>
+      <small className="disclaimer">{deliveryLocation ? `Pinned: ${deliveryLocation.latitude.toFixed(5)}, ${deliveryLocation.longitude.toFixed(5)}` : 'No map pin selected yet. You can still place an order using the address only.'}</small>
+      <button className="primary-btn full" onClick={placeOrder}>Confirm location & place order <ArrowRight size={16}/></button>
+    </section></div>}
+    {authMode && <div className="overlay auth-overlay" onClick={() => !busy && setAuthMode('')}><section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={event => event.stopPropagation()}>
+      <div className="drawer-head"><div><span className="eyebrow">MAMA MBOGA CONNECT</span><h2 id="auth-title">{authMode === 'signup' ? 'Create your account' : 'Welcome back'}</h2></div><button className="icon-btn" onClick={() => setAuthMode('')}><X/></button></div>
+      <form onSubmit={submitAuth}>{authMode === 'signup' && <label>Full name<input required minLength="2" value={authForm.fullName} onChange={event => setAuthForm({ ...authForm, fullName: event.target.value })}/></label>}
+        <label>Email address<input type="email" required value={authForm.email} onChange={event => setAuthForm({ ...authForm, email: event.target.value })} placeholder="you@example.com"/></label>
+        {authMode === 'signup' && <label>Phone number (optional)<input type="tel" value={authForm.phone} onChange={event => setAuthForm({ ...authForm, phone: event.target.value })} placeholder="07xx xxx xxx"/></label>}
+        <label>Password<input type="password" required minLength="8" value={authForm.password} onChange={event => setAuthForm({ ...authForm, password: event.target.value })} placeholder="At least 8 characters"/></label>
+        <button className="primary-btn full" type="submit" disabled={busy}>{busy ? 'Please wait…' : authMode === 'signup' ? 'Create account' : 'Sign in'}</button>
+      </form><p className="auth-switch">{authMode === 'signup' ? 'Already have an account?' : 'New to Mama Mboga Connect?'} <button onClick={() => setAuthMode(authMode === 'signup' ? 'signin' : 'signup')}>{authMode === 'signup' ? 'Sign in' : 'Create account'}</button></p>
+    </section></div>}
+    {notice && <div className="toast"><CheckCircle2 size={17}/>{notice}</div>}
+  </div>;
 }
-function Metric({icon,label,value}){return <article className="metric"><span>{icon}</span><small>{label}</small><b>{value}</b></article>}

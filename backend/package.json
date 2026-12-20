@@ -1,0 +1,24 @@
+{
+  "name": "mama-mboga-connect-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "check": "node --check src/server.js && node --check src/config/database.js && node --check src/middleware/error-handler.js && node --check src/middleware/auth.js && node --check src/models/index.js && node --check src/routes/auth.js && node --check src/routes/marketplace.js && node --check scripts/bootstrap-admin.js",
+    "bootstrap-admin": "node scripts/bootstrap-admin.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.9.5",
+    "zod": "^3.24.1"
+  }
+}
