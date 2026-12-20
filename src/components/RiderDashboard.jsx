@@ -11,6 +11,7 @@ export default function RiderDashboard() {
   const lastSentRef=useRef(0);
   const refresh=useCallback(async()=>{setBusy(true);try{const data=await api('/rider/orders');setOrders(data.orders||[]);setMessage('');}catch(error){setMessage(error.message);}finally{setBusy(false);}},[]);
   useEffect(()=>{refresh();},[refresh]);
+  useEffect(()=>{const timer=window.setInterval(refresh,15000);return()=>window.clearInterval(timer);},[refresh]);
 
   const activeOrders=orders.filter(order=>order.status==='on_the_way');
   const activeOrderIds=activeOrders.map(order=>order._id||order.id).join(',');
