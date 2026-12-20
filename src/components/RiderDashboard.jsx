@@ -11,7 +11,7 @@ export default function RiderDashboard() {
   const lastSentRef=useRef(0);
   const refresh=useCallback(async()=>{setBusy(true);try{const data=await api('/rider/orders');setOrders(data.orders||[]);setMessage('');}catch(error){setMessage(error.message);}finally{setBusy(false);}},[]);
   useEffect(()=>{refresh();},[refresh]);
-  useEffect(()=>{const timer=window.setInterval(refresh,15000);return()=>window.clearInterval(timer);},[refresh]);
+  useEffect(()=>{const timer=window.setInterval(refresh,30000);return()=>window.clearInterval(timer);},[refresh]);
 
   const activeOrders=orders.filter(order=>order.status==='on_the_way');
   const activeOrderIds=activeOrders.map(order=>order._id||order.id).join(',');
@@ -23,7 +23,7 @@ export default function RiderDashboard() {
       const coords={latitude:position.coords.latitude,longitude:position.coords.longitude};
       setCurrentLocation(coords);
       const now=Date.now();
-      if(now-lastSentRef.current<8000)return;
+      if(now-lastSentRef.current<15000)return;
       lastSentRef.current=now;
       activeOrders.forEach(order=>{
         api(`/rider/orders/${order._id||order.id}/location`,{method:'POST',body:coords})
