@@ -42,7 +42,7 @@ export default function AdminDashboard() {
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => {
     if (section !== 'map') return undefined;
-    const timer = window.setInterval(() => refresh(), 10000);
+    const timer = window.setInterval(() => refresh(), 60000);
     return () => window.clearInterval(timer);
   }, [section, refresh]);
 
