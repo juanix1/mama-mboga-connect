@@ -92,6 +92,11 @@ export default function App() {
 
   useEffect(() => { loadMarket(); }, [loadMarket]);
   useEffect(() => { loadAccount(); }, [loadAccount]);
+  useEffect(() => {
+    if (tab !== 'orders' || !user) return undefined;
+    const timer = window.setInterval(loadAccount, 15000);
+    return () => window.clearInterval(timer);
+  }, [tab, user, loadAccount]);
 
   const filtered = useMemo(() => products.filter(product =>
     (category === 'All' || product.category === category) &&
