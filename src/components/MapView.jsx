@@ -55,7 +55,7 @@ export default function MapView({ markers = [], center = DEFAULT_CENTER, zoom = 
     if (bounds.length > 0 && !onPickRef.current) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
     else if (bounds.length > 0 && markers.length > 1) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
     else if (bounds.length === 0) map.setView(center, zoom);
-  }, [markers, center, zoom]);
+  }, [markers, center, zoom, showLine]);
 
   return <div className={`map-wrap ${className}`} style={{ height }}><div ref={hostRef} className="leaflet-map" aria-label="Interactive delivery map" /></div>;
 }
