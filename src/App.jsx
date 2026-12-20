@@ -94,7 +94,7 @@ export default function App() {
   useEffect(() => { loadAccount(); }, [loadAccount]);
   useEffect(() => {
     if (tab !== 'orders' || !user) return undefined;
-    const timer = window.setInterval(loadAccount, 15000);
+    const timer = window.setInterval(async () => { try { const result = await api('/orders/mine'); setOrders(result.orders || []); } catch { /* Preserve the last order list during transient network errors. */ } }, 30000);
     return () => window.clearInterval(timer);
   }, [tab, user, loadAccount]);
 
@@ -204,6 +204,7 @@ export default function App() {
 
   const placeOrder = async () => {
     if (!deliveryAddress.trim()) return announce('Enter a delivery address or landmark.');
+    if (!deliveryLocation) return announce('Please pin your delivery point on the map or use your current location.');
     try {
       const result = await api('/orders', {
         method: 'POST',
@@ -248,7 +249,7 @@ export default function App() {
       } catch { /* Keep the last known position if a brief network request fails. */ }
     });
     poll();
-    const timer = window.setInterval(poll, 6000);
+    const timer = window.setInterval(poll, 10000);
     return () => window.clearInterval(timer);
   }, [tab, orders]);
 
