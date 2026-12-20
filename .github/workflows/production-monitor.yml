@@ -1,0 +1,45 @@
+name: Production availability monitor
+
+on:
+  schedule:
+    # GitHub Actions scheduled workflows run no more frequently than every 5 minutes.
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-availability-monitor
+  cancel-in-progress: true
+
+jobs:
+  check-production:
+    name: Check Vercel frontend and Render API
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check Vercel production website
+        shell: bash
+        run: |
+          set -euo pipefail
+          code="$(curl --silent --show-error --location --output /tmp/frontend.html --write-out '%{http_code}' --max-time 25 https://mama-mboga-connect.vercel.app/)"
+          echo "Vercel production HTTP status: $code"
+          test "$code" = "200"
+          grep -qi '<html' /tmp/frontend.html
+
+      - name: Check Render API and database health
+        shell: bash
+        run: |
+          set -euo pipefail
+          response="$(curl --silent --show-error --fail --location --max-time 25 https://mama-mboga-connect-api.onrender.com/api/health)"
+          echo "$response"
+          echo "$response" | jq -e '.status == "ok" and (.database == "configured" or .database == "connected")' >/dev/null
+
+      - name: Check Render CORS for the production frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          headers="$(curl --silent --show-error --output /dev/null --dump-header - --max-time 25 -X OPTIONS 'https://mama-mboga-connect-api.onrender.com/api/health' -H 'Origin: https://mama-mboga-connect.vercel.app' -H 'Access-Control-Request-Method: GET')"
+          echo "$headers"
+          echo "$headers" | grep -qi '^access-control-allow-origin: https://mama-mboga-connect.vercel.app'
