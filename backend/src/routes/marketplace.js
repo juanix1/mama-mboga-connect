@@ -76,12 +76,18 @@ async function assignNearestRider(order) {
     await Order.updateOne({ _id: order._id, rider: null }, { $set: { deliveryAssignmentStatus: 'unavailable' } });
     return Order.findById(order._id);
   }
+  const reserved = await User.findOneAndUpdate(
+    { _id: nearest._id, riderAvailability: 'available' },
+    { $set: { riderAvailability: 'busy' } },
+    { new: true },
+  );
+  if (!reserved) return Order.findById(order._id);
   const assigned = await Order.findOneAndUpdate(
     { _id: order._id, rider: null, status: 'ready_for_pickup', deliveryMethod: 'rider' },
     { $set: { rider: nearest._id, deliveryAssignmentStatus: 'assigned', deliveryAssignedAt: new Date() } },
     { new: true, runValidators: true },
   );
-  if (assigned) await User.updateOne({ _id: nearest._id, riderAvailability: 'available' }, { $set: { riderAvailability: 'busy' } });
+  if (!assigned) await User.updateOne({ _id: nearest._id, riderAvailability: 'busy' }, { $set: { riderAvailability: 'available' } });
   return assigned || Order.findById(order._id);
 }
 
