@@ -10,6 +10,7 @@ export default function RiderDashboard() {
   const [currentLocation,setCurrentLocation]=useState(null);
   const [availability,setAvailability]=useState('offline');
   const lastSentRef=useRef(0);
+  const lastProfileSentRef=useRef(0);
   const locationRef=useRef(null);
   const refresh=useCallback(async()=>{setBusy(true);try{const [data,profile]=await Promise.all([api('/rider/orders'),api('/rider/availability')]);setOrders(data.orders||[]);setAvailability(profile.availability||'offline');if(profile.location){setCurrentLocation(profile.location);locationRef.current=profile.location;}setMessage('');}catch(error){setMessage(error.message);}finally{setBusy(false);}},[]);
   useEffect(()=>{refresh();},[refresh]);
@@ -22,6 +23,9 @@ export default function RiderDashboard() {
       const coords={latitude:position.coords.latitude,longitude:position.coords.longitude};
       setCurrentLocation(coords);
       locationRef.current=coords;
+      const now=Date.now();
+      if(now-lastProfileSentRef.current<15000)return;
+      lastProfileSentRef.current=now;
       api('/rider/location',{method:'POST',body:coords}).catch(error=>setMessage(error.message));
     },error=>setMessage(error.code===1?'Allow location access to receive nearby delivery requests.':error.message),{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
     const heartbeat=window.setInterval(()=>{if(locationRef.current)api('/rider/location',{method:'POST',body:locationRef.current}).catch(error=>setMessage(error.message));},60000);
