@@ -674,7 +674,7 @@ router.patch('/rider/orders/:id/status', requireAuth, requireRole('rider'), asyn
       { $set: update }, { new: true, runValidators: true },
     );
     if (!order) return fail(res, 409, 'ORDER_STATUS_CONFLICT', 'This delivery cannot move to that status.');
-    if (input.status === 'delivered') await User.updateOne({ _id: req.user.id }, { $set: { riderAvailability: 'available' } });
+    if (input.status === 'delivered') { await User.updateOne({ _id: req.user.id }, { $set: { riderAvailability: 'available' } }); await assignPendingRiderOrders(); }
     res.json({ order });
   } catch (error) { next(error); }
 });
