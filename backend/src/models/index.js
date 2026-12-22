@@ -12,6 +12,12 @@ const userSchema = new Schema({
   passwordHash: { type: String, required: true, select: false },
   role: { type: String, enum: roles, default: 'customer', required: true },
   avatarUrl: { type: String, default: '' },
+  riderAvailability: { type: String, enum: ['offline', 'available', 'busy'], default: 'offline' },
+  riderLocation: {
+    latitude: { type: Number, min: -90, max: 90 },
+    longitude: { type: Number, min: -180, max: 180 },
+  },
+  riderLocationUpdatedAt: { type: Date, default: null },
 }, { timestamps: true });
 
 userSchema.methods.comparePassword = function comparePassword(password) {
@@ -32,6 +38,7 @@ const shopSchema = new Schema({
   },
   isVerified: { type: Boolean, default: false, required: true },
   isOpen: { type: Boolean, default: true, required: true },
+  shopAttendantDeliveryEnabled: { type: Boolean, default: false, required: true },
 }, { timestamps: true });
 
 const sellerApplicationSchema = new Schema({
@@ -72,6 +79,9 @@ const orderSchema = new Schema({
   customer: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   shop: { type: Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
   rider: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  deliveryMethod: { type: String, enum: ['rider', 'shop_attendant'], default: 'rider', required: true },
+  deliveryAssignmentStatus: { type: String, enum: ['not_required', 'pending', 'assigned', 'unavailable'], default: 'pending' },
+  deliveryAssignedAt: { type: Date, default: null },
   status: { type: String, enum: orderStatuses, default: 'pending', index: true },
   items: { type: [orderItemSchema], required: true, validate: v => v.length > 0 },
   subtotalKes: { type: Number, required: true, min: 0 },
