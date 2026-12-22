@@ -510,10 +510,10 @@ router.patch('/admin/orders/:id/status', requireAuth, requireRole('admin'), asyn
 router.patch('/admin/orders/:id/resolve-dispute', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const id = objectId.parse(req.params.id);
-    const input = z.object({ resolutionNote: z.string().trim().min(3).max(1000) }).parse(req.body);
+    const input = z.object({ resolutionNote: z.string().trim().min(3).max(1000), decision: z.enum(['completed', 'cancelled']).default('completed') }).parse(req.body);
     const order = await Order.findOneAndUpdate(
       { _id: id, status: 'disputed', 'dispute.openedAt': { $ne: null } },
-      { $set: { status: 'completed', completedAt: new Date(), 'dispute.resolvedAt': new Date(), 'dispute.resolutionNote': input.resolutionNote } },
+      { $set: { status: input.decision, completedAt: input.decision === 'completed' ? new Date() : null, 'dispute.resolvedAt': new Date(), 'dispute.resolutionNote': input.resolutionNote } },
       { new: true, runValidators: true },
     );
     if (!order) return fail(res, 409, 'DISPUTE_NOT_OPEN', 'This order does not have an open dispute.');
