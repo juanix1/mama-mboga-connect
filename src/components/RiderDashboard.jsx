@@ -10,7 +10,8 @@ export default function RiderDashboard() {
   const [currentLocation,setCurrentLocation]=useState(null);
   const [availability,setAvailability]=useState('offline');
   const lastSentRef=useRef(0);
-  const refresh=useCallback(async()=>{setBusy(true);try{const [data,profile]=await Promise.all([api('/rider/orders'),api('/rider/availability')]);setOrders(data.orders||[]);setAvailability(profile.availability||'offline');if(profile.location)setCurrentLocation(profile.location);setMessage('');}catch(error){setMessage(error.message);}finally{setBusy(false);}},[]);
+  const locationRef=useRef(null);
+  const refresh=useCallback(async()=>{setBusy(true);try{const [data,profile]=await Promise.all([api('/rider/orders'),api('/rider/availability')]);setOrders(data.orders||[]);setAvailability(profile.availability||'offline');if(profile.location){setCurrentLocation(profile.location);locationRef.current=profile.location;}setMessage('');}catch(error){setMessage(error.message);}finally{setBusy(false);}},[]);
   useEffect(()=>{refresh();},[refresh]);
   useEffect(()=>{const timer=window.setInterval(refresh,30000);return()=>window.clearInterval(timer);},[refresh]);
 
@@ -20,9 +21,11 @@ export default function RiderDashboard() {
     const watchId=navigator.geolocation.watchPosition(position=>{
       const coords={latitude:position.coords.latitude,longitude:position.coords.longitude};
       setCurrentLocation(coords);
+      locationRef.current=coords;
       api('/rider/location',{method:'POST',body:coords}).catch(error=>setMessage(error.message));
     },error=>setMessage(error.code===1?'Allow location access to receive nearby delivery requests.':error.message),{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
-    return()=>navigator.geolocation.clearWatch(watchId);
+    const heartbeat=window.setInterval(()=>{if(locationRef.current)api('/rider/location',{method:'POST',body:locationRef.current}).catch(error=>setMessage(error.message));},60000);
+    return()=>{navigator.geolocation.clearWatch(watchId);window.clearInterval(heartbeat);};
   },[availability]);
 
   const toggleAvailability=async()=>{
@@ -35,7 +38,7 @@ export default function RiderDashboard() {
     if(!navigator.geolocation)return setMessage('This device does not support GPS.');
     navigator.geolocation.getCurrentPosition(async position=>{
       const coords={latitude:position.coords.latitude,longitude:position.coords.longitude};
-      try{const result=await api('/rider/availability',{method:'PATCH',body:{isAvailable:true,...coords}});setAvailability(result.availability||'available');setCurrentLocation(coords);setMessage('You are online. Nearby ready orders can now be assigned to you.');await refresh();}
+      try{const result=await api('/rider/availability',{method:'PATCH',body:{isAvailable:true,...coords}});setAvailability(result.availability||'available');setCurrentLocation(coords);locationRef.current=coords;setMessage('You are online. Nearby ready orders can now be assigned to you.');await refresh();}
       catch(error){setMessage(error.message);}
     },error=>setMessage(error.code===1?'Allow location access to go online.':error.message),{enableHighAccuracy:true,timeout:15000});
   };
