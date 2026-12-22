@@ -11,6 +11,7 @@ const userSchema = new Schema({
   phone: { type: String, trim: true, default: '', maxlength: 24 },
   passwordHash: { type: String, required: true, select: false },
   role: { type: String, enum: roles, default: 'customer', required: true },
+  additionalRoles: { type: [{ type: String, enum: roles }], default: [] },
   avatarUrl: { type: String, default: '' },
   riderAvailability: { type: String, enum: ['offline', 'available', 'busy'], default: 'offline' },
   riderLocation: {
