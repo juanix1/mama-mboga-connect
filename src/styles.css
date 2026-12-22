@@ -47,3 +47,7 @@
   .order-actions { flex-direction: column; }
   .order-actions > button { width: 100%; justify-content: center; }
 }
+
+
+.admin-dispute { width: 100%; margin-top: 10px; padding: 12px; border-radius: 12px; background: #fff8ed; border: 1px solid #f0dfc4; }
+.admin-dispute p { margin: 5px 0 10px; color: #655747; }
