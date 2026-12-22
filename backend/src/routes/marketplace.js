@@ -616,7 +616,7 @@ router.patch('/admin/orders/:id/assign-rider', requireAuth, requireRole('admin')
     if (!rider) return fail(res, 404, 'RIDER_NOT_FOUND', 'Choose an existing rider account.');
     const order = await Order.findOneAndUpdate(
       { _id: id, deliveryMethod: 'rider', status: { $in: ['ready_for_pickup', 'picked_up', 'on_the_way'] } },
-      { $set: { rider: rider.id } }, { new: true, runValidators: true },
+      { $set: { rider: rider.id, deliveryAssignmentStatus: 'assigned', deliveryAssignedAt: new Date() } }, { new: true, runValidators: true },
     ).populate('rider', 'fullName phone');
     if (!order) return fail(res, 409, 'ORDER_NOT_ASSIGNABLE', 'Order must be ready for pickup before assigning a rider.');
     await User.updateOne({ _id: rider.id }, { $set: { riderAvailability: 'busy' } });
