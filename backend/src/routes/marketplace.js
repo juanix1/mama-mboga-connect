@@ -132,7 +132,7 @@ router.get('/shops', async (_req, res, next) => {
 router.post('/seller-applications', requireAuth, async (req, res, next) => {
   try {
     const input = applicationInput.parse(req.body);
-    if (req.user.role !== 'customer' && req.user.role !== 'seller') {
+    if (![req.user.role, ...(req.user.additionalRoles || [])].some(role => ['customer', 'seller', 'rider'].includes(role))) {
       return fail(res, 403, 'ROLE_NOT_ELIGIBLE', 'This account cannot submit a seller application.');
     }
     const existing = await SellerApplication.findOne({ user: req.user.id });
@@ -430,7 +430,7 @@ router.patch('/admin/seller-applications/:id', requireAuth, requireRole('admin')
     application.reviewedBy = req.user.id;
     application.reviewedAt = new Date();
     await application.save();
-    if (input.decision === 'approved') await User.updateOne({ _id: application.user }, { $set: { role: 'seller' } });
+    if (input.decision === 'approved') await User.updateOne({ _id: application.user }, { $addToSet: { additionalRoles: 'seller' } });
     res.json({ application });
   } catch (error) { next(error); }
 });
