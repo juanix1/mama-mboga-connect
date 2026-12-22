@@ -640,7 +640,7 @@ router.patch('/admin/orders/:id/status', requireAuth, requireRole('admin'), asyn
     if (input.status === 'delivered') { update.status = 'awaiting_confirmation'; update.deliveredAt = new Date(); }
     const order = await Order.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true });
     if (!order) return fail(res, 404, 'ORDER_NOT_FOUND', 'Order not found.');
-    if (previous.rider && ['delivered', 'awaiting_confirmation', 'cancelled'].includes(input.status)) {
+    if (previous.rider && ['delivered', 'awaiting_confirmation', 'completed', 'cancelled'].includes(input.status)) {
       const stillActive = await Order.exists({ rider: previous.rider, status: { $in: ['ready_for_pickup', 'picked_up', 'on_the_way'] } });
       if (!stillActive) {
         await User.updateOne({ _id: previous.rider }, { $set: { riderAvailability: 'available' } });
