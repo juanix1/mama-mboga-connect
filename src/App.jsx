@@ -71,7 +71,7 @@ export default function App() {
       setSellerApplication(seller.application);
       setMyShop(seller.shop);
       setOrders(customerOrders.orders || []);
-      if (currentUser.role === 'seller') {
+      if (currentUser.role === 'seller' && seller.shop) {
         const [productResult, orderResult, ledgerResult] = await Promise.all([
           api('/products/mine'), api('/seller/orders'), api('/seller/ledger'),
         ]);
@@ -79,6 +79,8 @@ export default function App() {
         setSellerOrders(orderResult.orders || []);
         setLedger(ledgerResult.entries || []);
       } else {
+        // An approved seller may not have created a Shop document yet.
+        // Keep the seller signed in so the dashboard can show "Create your shop".
         setMyProducts([]);
         setSellerOrders([]);
         setLedger([]);
