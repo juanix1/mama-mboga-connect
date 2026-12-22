@@ -30,8 +30,10 @@ export async function api(path, options = {}) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = payload?.error?.message || 'The request could not be completed.';
-    if (response.status === 401 && getToken()) setToken(null);
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = response.status;
+    error.code = payload?.error?.code || null;
+    throw error;
   }
   return payload;
 }
