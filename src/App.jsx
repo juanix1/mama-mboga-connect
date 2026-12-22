@@ -9,6 +9,38 @@ const kes = value => `KSh ${Number(value || 0).toLocaleString('en-KE')}`;
 const categories = ['All', 'Vegetables', 'Fruits'];
 const emojis = { Tomatoes: '🍅', 'Sukuma Wiki': '🥬', 'Red Onions': '🧅', Potatoes: '🥔', Avocados: '🥑', Bananas: '🍌', Carrots: '🥕', 'Green Pepper': '🫑' };
 
+const orderStages = [
+  { status: 'pending', label: 'Order placed', detail: 'Your order has been sent to the shop. The seller will review it.' },
+  { status: 'accepted', label: 'Accepted by seller', detail: 'The seller has accepted your order.' },
+  { status: 'preparing', label: 'Being prepared', detail: 'The seller is picking and preparing your items.' },
+  { status: 'ready_for_pickup', label: 'Ready for pickup', detail: 'Your order is ready for collection by the delivery person.' },
+  { status: 'picked_up', label: 'Picked up', detail: 'Your delivery person has collected the order.' },
+  { status: 'on_the_way', label: 'On the way', detail: 'Your order is on its way to your delivery address.' },
+  { status: 'delivered', label: 'Delivered', detail: 'The delivery person has marked this order as delivered. Check your items; contact the shop if you have not received them.' },
+];
+
+function OrderProgress({ order }) {
+  const currentIndex = orderStages.findIndex(stage => stage.status === order.status);
+  const cancelled = order.status === 'cancelled';
+  const current = orderStages[Math.max(0, currentIndex)];
+  const next = currentIndex >= 0 && currentIndex < orderStages.length - 1 ? orderStages[currentIndex + 1] : null;
+  return <div className="order-progress">
+    <div className="order-progress-heading">
+      <div><small>ORDER PROGRESS</small><b>{cancelled ? 'Order cancelled' : current?.label || 'Order received'}</b></div>
+      <span className={cancelled ? 'progress-pill cancelled' : 'progress-pill'}>{cancelled ? 'Cancelled' : currentIndex === 6 ? 'Delivered' : 'In progress'}</span>
+    </div>
+    <p className="progress-detail">{cancelled ? 'This order was cancelled. Contact the shop if you need help.' : current?.detail}</p>
+    {!cancelled && <ol className="progress-steps">
+      {orderStages.map((stage, index) => <li key={stage.status} className={index < currentIndex ? 'complete' : index === currentIndex ? 'current' : ''}>
+        <span className="progress-dot">{index < currentIndex ? '✓' : index + 1}</span>
+        <span className="progress-step-copy"><b>{stage.label}</b>{index === currentIndex && <small>Current stage</small>}</span>
+      </li>)}
+    </ol>}
+    {!cancelled && next && <div className="next-step"><small>WHAT HAPPENS NEXT?</small><b>{next.label}</b><span>{next.detail}</span></div>}
+    {!cancelled && !next && <div className="next-step completed"><small>NEXT STEP</small><b>Check your order</b><span>If everything is correct, you're all set. If anything is missing or not delivered, contact the shop for help.</span></div>}
+  </div>;
+}
+
 export default function App() {
   const [tab, setTab] = useState('market');
   const [query, setQuery] = useState('');
@@ -367,7 +399,7 @@ export default function App() {
       </>}
 
       {tab === 'orders' && <section className="tracking"><div className="section-head"><div><span className="eyebrow">ORDER HISTORY</span><h1>Your orders</h1><p>See the latest status of your purchases.</p></div></div>
-        {!user ? <div className="panel"><p>Sign in to view your orders.</p><button className="primary-btn" onClick={() => setAuthMode('signin')}>Sign in</button></div> : orders.length === 0 ? <div className="panel"><h2>No orders yet</h2><p>Your completed checkouts will appear here.</p></div> : <div className="dash-columns">{orders.map(order => <article className="order-card" key={order._id || order.id}><span className="eyebrow">{order.orderCode}</span><h3>{order.shop?.name || 'Neighbourhood shop'}</h3><p>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</p><div className="eta"><Clock3/><div><small>ORDER STATUS</small><b>{order.status.replaceAll('_', ' ')}</b></div></div><p><MapPin size={14}/> {order.deliveryAddress}</p><b>Total: {kes(order.totalKes)}</b>{['picked_up', 'on_the_way'].includes(order.status) && <><div className="rider"><span><small>Rider location</small>{orderLocations[order._id || order.id] ? <b>Updated {new Date(orderLocations[order._id || order.id].recordedAt).toLocaleTimeString('en-KE')}</b> : <small>Waiting for rider GPS…</small>}</span><button className="add-btn" onClick={() => refreshRiderLocation(order)}>Refresh location</button></div><MapView markers={[
+        {!user ? <div className="panel"><p>Sign in to view your orders.</p><button className="primary-btn" onClick={() => setAuthMode('signin')}>Sign in</button></div> : orders.length === 0 ? <div className="panel"><h2>No orders yet</h2><p>Your completed checkouts will appear here.</p></div> : <div className="dash-columns">{orders.map(order => <article className="order-card" key={order._id || order.id}><span className="eyebrow">{order.orderCode}</span><h3>{order.shop?.name || 'Neighbourhood shop'}</h3><p>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</p><OrderProgress order={order}/><p><MapPin size={14}/> {order.deliveryAddress}</p><b>Total: {kes(order.totalKes)}</b>{['picked_up', 'on_the_way'].includes(order.status) && <><div className="rider"><span><small>Rider location</small>{orderLocations[order._id || order.id] ? <b>Updated {new Date(orderLocations[order._id || order.id].recordedAt).toLocaleTimeString('en-KE')}</b> : <small>Waiting for rider GPS…</small>}</span><button className="add-btn" onClick={() => refreshRiderLocation(order)}>Refresh location</button></div><MapView markers={[
           ...(order.deliveryLocation ? [{ latitude: order.deliveryLocation.latitude, longitude: order.deliveryLocation.longitude, label: 'Your delivery point' }] : []),
           ...(orderLocations[order._id || order.id] ? [{ latitude: orderLocations[order._id || order.id].latitude, longitude: orderLocations[order._id || order.id].longitude, label: 'Rider location' }] : []),
         ]} height={260} showLine/><small className="disclaimer">Rider location refreshes automatically while the delivery is active and the rider is sharing GPS.</small></>}</article>)}</div>}
