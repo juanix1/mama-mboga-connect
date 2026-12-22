@@ -87,6 +87,7 @@ const orderSchema = new Schema({
   dispute: {
     reason: { type: String, enum: ['missing_items', 'damaged_items', 'wrong_order', 'not_received', 'other'], default: undefined },
     details: { type: String, trim: true, maxlength: 1000, default: '' },
+    resolutionNote: { type: String, trim: true, maxlength: 1000, default: '' },
     openedAt: { type: Date, default: null },
     resolvedAt: { type: Date, default: null },
   },
