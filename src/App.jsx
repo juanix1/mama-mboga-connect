@@ -88,10 +88,9 @@ export default function App() {
       api('/orders/mine'),
     ]);
 
-    let shop = myShop;
     if (sellerResult.status === 'fulfilled') {
       setSellerApplication(sellerResult.value.application || null);
-      shop = sellerResult.value.shop || null;
+      const shop = sellerResult.value.shop || null;
       setMyShop(shop);
     } else {
       announce(sellerResult.reason?.message || 'Could not load your seller profile. Your session is still active.');
@@ -102,6 +101,10 @@ export default function App() {
     } else {
       announce(ordersResult.reason?.message || 'Could not load your orders. Your session is still active.');
     }
+
+    // Do not clear seller state when the seller-profile request itself failed.
+    if (sellerResult.status !== 'fulfilled') return;
+    const shop = sellerResult.value.shop || null;
 
     if (currentUser.role !== 'seller') {
       setMyProducts([]);
@@ -129,7 +132,7 @@ export default function App() {
     else announce(sellerOrdersResult.reason?.message || 'Could not load seller orders. Your session is still active.');
     if (ledgerResult.status === 'fulfilled') setLedger(ledgerResult.value.entries || []);
     else announce(ledgerResult.reason?.message || 'Could not load your business records. Your session is still active.');
-  }, [myShop]);
+  }, []);
 
   useEffect(() => { loadMarket(); }, [loadMarket]);
   useEffect(() => { loadAccount(); }, [loadAccount]);
