@@ -215,7 +215,7 @@ router.post('/orders', requireAuth, async (req, res, next) => {
 
     await session.withTransaction(async () => {
       const products = await Product.find({ _id: { $in: ids }, isAvailable: true })
-        .populate('shop', 'name isVerified isOpen')
+        .populate('shop', 'name isVerified isOpen shopAttendantDeliveryEnabled')
         .session(session);
 
       if (products.length !== ids.length) {
@@ -352,14 +352,29 @@ router.get('/seller/orders', requireAuth, requireRole('seller'), async (req, res
 router.patch('/seller/orders/:id/status', requireAuth, requireRole('seller'), async (req, res, next) => {
   try {
     const id = objectId.parse(req.params.id);
-    const input = z.object({ status: z.enum(['accepted', 'preparing', 'ready_for_pickup']) }).parse(req.body);
+    const input = z.object({ status: z.enum(['accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'on_the_way', 'delivered']) }).parse(req.body);
     const shop = await Shop.findOne({ owner: req.user.id });
     if (!shop) return fail(res, 404, 'SHOP_NOT_FOUND', 'Shop not found.');
+    const existing = await Order.findOne({ _id: id, shop: shop.id });
+    if (!existing) return fail(res, 404, 'ORDER_NOT_FOUND', 'Order not found in your shop.');
+    const allowed = {
+      pending: ['accepted'],
+      accepted: ['preparing'],
+      preparing: ['ready_for_pickup'],
+      ready_for_pickup: existing.deliveryMethod === 'shop_attendant' ? ['picked_up'] : [],
+      picked_up: existing.deliveryMethod === 'shop_attendant' ? ['on_the_way'] : [],
+      on_the_way: existing.deliveryMethod === 'shop_attendant' ? ['delivered'] : [],
+    };
+    if (!(allowed[existing.status] || []).includes(input.status)) {
+      return fail(res, 409, 'ORDER_STATUS_CONFLICT', 'That status change is not allowed for this delivery method.');
+    }
+    const update = { status: input.status };
+    if (input.status === 'delivered') { update.status = 'awaiting_confirmation'; update.deliveredAt = new Date(); }
     const order = await Order.findOneAndUpdate(
-      { _id: id, shop: shop.id, status: { $in: ['pending', 'accepted', 'preparing'] } },
-      { $set: { status: input.status } }, { new: true, runValidators: true },
+      { _id: id, shop: shop.id, status: existing.status },
+      { $set: update }, { new: true, runValidators: true },
     );
-    if (!order) return fail(res, 404, 'ORDER_NOT_FOUND', 'Order not found or its status can no longer be changed.');
+    if (!order) return fail(res, 409, 'ORDER_STATUS_CONFLICT', 'The order changed. Refresh and try again.');
     let updatedOrder = order;
     if (input.status === 'ready_for_pickup' && order.deliveryMethod === 'rider' && !order.rider) {
       updatedOrder = await assignNearestRider(order);
@@ -600,7 +615,7 @@ router.patch('/admin/orders/:id/assign-rider', requireAuth, requireRole('admin')
     const rider = await User.findOne({ _id: input.riderId, role: 'rider' });
     if (!rider) return fail(res, 404, 'RIDER_NOT_FOUND', 'Choose an existing rider account.');
     const order = await Order.findOneAndUpdate(
-      { _id: id, status: { $in: ['ready_for_pickup', 'picked_up', 'on_the_way'] } },
+      { _id: id, deliveryMethod: 'rider', status: { $in: ['ready_for_pickup', 'picked_up', 'on_the_way'] } },
       { $set: { rider: rider.id } }, { new: true, runValidators: true },
     ).populate('rider', 'fullName phone');
     if (!order) return fail(res, 409, 'ORDER_NOT_ASSIGNABLE', 'Order must be ready for pickup before assigning a rider.');
