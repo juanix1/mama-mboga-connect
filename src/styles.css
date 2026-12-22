@@ -54,3 +54,15 @@
 .next-step span{font-size:10px;line-height:1.5;color:#627468}
 .next-step.completed{border-left-color:#7b9b7c}
 @media(max-width:620px){.order-progress{padding:12px}.progress-steps{grid-template-columns:1fr;gap:7px}.progress-steps li{flex-direction:row;align-items:center;text-align:left;gap:9px}.progress-step-copy{display:flex;align-items:center;gap:7px}.progress-step-copy b{font-size:10px}.progress-dot{flex:0 0 22px;width:22px;height:22px}.progress-step-copy small{font-size:8px}}
+
+
+/* Customer order completion and support actions */
+.order-next-step { margin: 14px 0; padding: 15px; border: 1px solid #dfe9df; border-radius: 14px; background: #f7faf5; }
+.order-next-step > b { display: block; margin-bottom: 5px; color: #244b32; }
+.order-next-step p { margin: 4px 0 10px; color: #59675c; line-height: 1.5; }
+.order-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.order-actions .primary-btn, .order-next-step .primary-btn { min-height: 40px; }
+.admin-dispute { width: 100%; margin-top: 10px; padding: 12px; border-radius: 12px; background: #fff8ed; border: 1px solid #f0dfc4; }
+.admin-dispute p { margin: 5px 0 10px; color: #655747; }
+.review-thanks { color: #315c3d; font-weight: 600; }
+@media (max-width: 560px) { .order-actions { flex-direction: column; } .order-actions > button { width: 100%; justify-content: center; } }
