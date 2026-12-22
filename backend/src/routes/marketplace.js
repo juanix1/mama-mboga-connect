@@ -513,7 +513,7 @@ router.patch('/admin/orders/:id/resolve-dispute', requireAuth, requireRole('admi
     const input = z.object({ resolutionNote: z.string().trim().min(3).max(1000) }).parse(req.body);
     const order = await Order.findOneAndUpdate(
       { _id: id, status: 'disputed', 'dispute.openedAt': { $ne: null } },
-      { $set: { status: 'completed', completedAt: new Date(), 'dispute.resolvedAt': new Date(), 'dispute.details': input.resolutionNote } },
+      { $set: { status: 'completed', completedAt: new Date(), 'dispute.resolvedAt': new Date(), 'dispute.resolutionNote': input.resolutionNote } },
       { new: true, runValidators: true },
     );
     if (!order) return fail(res, 409, 'DISPUTE_NOT_OPEN', 'This order does not have an open dispute.');
