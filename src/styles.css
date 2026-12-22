@@ -66,3 +66,14 @@
 .admin-dispute p { margin: 5px 0 10px; color: #655747; }
 .review-thanks { color: #315c3d; font-weight: 600; }
 @media (max-width: 560px) { .order-actions { flex-direction: column; } .order-actions > button { width: 100%; justify-content: center; } }
+
+
+/* Delivery choice and rider availability */
+.delivery-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0 16px; }
+.delivery-options button { display: flex; align-items: flex-start; gap: 10px; padding: 13px; border: 1px solid #dfe7dc; border-radius: 12px; background: #fff; color: inherit; text-align: left; cursor: pointer; }
+.delivery-options button.selected { border-color: #477a4e; background: #f1f8ef; box-shadow: 0 0 0 1px #477a4e inset; }
+.delivery-options button span { display: grid; gap: 4px; }
+.delivery-options button small, .shop-delivery-setting small { display: block; color: #68746a; line-height: 1.4; }
+.shop-delivery-setting { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; margin: 12px 0; border-top: 1px solid #e8ece6; }
+.rider-availability { display: inline-block; margin-top: 8px; padding: 5px 9px; border-radius: 999px; background: #f1f6ef; color: #365a3c; font-size: 13px; }
+@media (max-width: 560px) { .delivery-options { grid-template-columns: 1fr; } .shop-delivery-setting { align-items: flex-start; } }
