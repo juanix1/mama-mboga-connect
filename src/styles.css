@@ -29,3 +29,21 @@
 .rider-live-panel .drawer-head h2,.admin-live-map .drawer-head h2{display:flex;align-items:center;gap:8px}
 .admin-live-map .drawer-head{margin-bottom:14px}
 @media(max-width:600px){.delivery-picker{padding:16px}.delivery-picker .map-wrap{height:290px!important}.delivery-picker .drawer-head h2{font-size:19px}}
+
+
+/* Customer order completion and support actions */
+.order-next-step {
+  margin: 14px 0;
+  padding: 15px;
+  border: 1px solid #dfe9df;
+  border-radius: 14px;
+  background: #f7faf5;
+}
+.order-next-step > b { display: block; margin-bottom: 5px; color: #244b32; }
+.order-next-step p { margin: 4px 0 10px; color: #59675c; line-height: 1.5; }
+.order-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.order-actions .primary-btn, .order-next-step .primary-btn { min-height: 40px; }
+@media (max-width: 560px) {
+  .order-actions { flex-direction: column; }
+  .order-actions > button { width: 100%; justify-content: center; }
+}
