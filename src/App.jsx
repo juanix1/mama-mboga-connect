@@ -19,20 +19,19 @@ const orderStages = [
   { status: 'delivered', label: 'Delivered', detail: 'The delivery person has marked this order as delivered. Check your items before confirming.' },
   { status: 'awaiting_confirmation', label: 'Confirm receipt', detail: 'Please confirm that your order arrived in good condition, or report a problem.' },
   { status: 'completed', label: 'Completed', detail: 'You confirmed receipt. You can now rate the shop and delivery.' },
-  { status: 'disputed', label: 'Issue under review', detail: 'Your report has been sent to the support team for review.' },
 ];
 
 function OrderProgress({ order, onUpdated }) {
-  const currentIndex = orderStages.findIndex(stage => stage.status === order.status);
+  const currentIndex = order.status === 'disputed' ? orderStages.findIndex(stage => stage.status === 'awaiting_confirmation') : orderStages.findIndex(stage => stage.status === order.status);
   const cancelled = order.status === 'cancelled';
   const current = orderStages[Math.max(0, currentIndex)];
-  const next = currentIndex >= 0 && currentIndex < orderStages.length - 1 ? orderStages[currentIndex + 1] : null;
+  const next = order.status !== 'disputed' && currentIndex >= 0 && currentIndex < orderStages.length - 1 ? orderStages[currentIndex + 1] : null;
   return <div className="order-progress">
     <div className="order-progress-heading">
-      <div><small>ORDER PROGRESS</small><b>{cancelled ? 'Order cancelled' : current?.label || 'Order received'}</b></div>
-      <span className={cancelled ? 'progress-pill cancelled' : 'progress-pill'}>{cancelled ? 'Cancelled' : currentIndex === 6 ? 'Delivered' : 'In progress'}</span>
+      <div><small>ORDER PROGRESS</small><b>{cancelled ? 'Order cancelled' : order.status === 'disputed' ? 'Issue under review' : current?.label || 'Order received'}</b></div>
+      <span className={cancelled ? 'progress-pill cancelled' : 'progress-pill'}>{cancelled ? 'Cancelled' : order.status === 'disputed' ? 'Support review' : order.status === 'completed' ? 'Completed' : 'In progress'}</span>
     </div>
-    <p className="progress-detail">{cancelled ? 'This order was cancelled. Contact the shop if you need help.' : current?.detail}</p>
+    <p className="progress-detail">{cancelled ? 'This order was cancelled. Contact the shop if you need help.' : order.status === 'disputed' ? 'Your report has been sent to our support team for review.' : current?.detail}</p>
     {!cancelled && <ol className="progress-steps">
       {orderStages.map((stage, index) => <li key={stage.status} className={index < currentIndex ? 'complete' : index === currentIndex ? 'current' : ''}>
         <span className="progress-dot">{index < currentIndex ? '✓' : index + 1}</span>
