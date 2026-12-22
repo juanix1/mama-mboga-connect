@@ -554,8 +554,8 @@ router.get('/admin/delivery-map', requireAuth, requireRole('admin'), async (_req
 router.get('/admin/overview', requireAuth, requireRole('admin'), async (_req, res, next) => {
   try {
     const [users, customers, sellers, riders, pendingApplications, shops, unverifiedShops, products, orders, openOrders] = await Promise.all([
-      User.countDocuments(), User.countDocuments({ role: 'customer' }), User.countDocuments({ role: 'seller' }),
-      User.countDocuments({ role: 'rider' }), SellerApplication.countDocuments({ status: 'pending' }),
+      User.countDocuments(), User.countDocuments({ role: 'customer' }), User.countDocuments({ $or: [{ role: 'seller' }, { additionalRoles: 'seller' }] }),
+      User.countDocuments({ $or: [{ role: 'rider' }, { additionalRoles: 'rider' }] }), SellerApplication.countDocuments({ status: 'pending' }),
       Shop.countDocuments(), Shop.countDocuments({ isVerified: false }), Product.countDocuments(),
       Order.countDocuments(), Order.countDocuments({ status: { $nin: ['completed', 'cancelled'] } }),
     ]);
