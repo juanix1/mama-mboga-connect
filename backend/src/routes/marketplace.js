@@ -21,6 +21,7 @@ const shopInput = z.object({
   phone: z.string().trim().min(7).max(24),
   area: z.string().trim().min(2).max(120).default('Githurai 45'),
   addressText: z.string().trim().max(300).optional().default(''),
+  shopAttendantDeliveryEnabled: z.boolean().optional().default(false),
   description: z.string().trim().max(1000).optional().default(''),
 });
 const applicationInput = z.object({
@@ -32,10 +33,64 @@ const checkoutInput = z.object({
   items: z.array(z.object({ productId: objectId, quantity: z.number().int().min(1).max(100) })).min(1).max(50),
   deliveryAddress: z.string().trim().min(5).max(500),
   deliveryLocation: z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }).optional(),
+  deliveryMethod: z.enum(['rider', 'shop_attendant']).default('rider'),
+}).superRefine((input, context) => {
+  if (input.deliveryMethod === 'rider' && !input.deliveryLocation) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['deliveryLocation'], message: 'Pin your delivery location when choosing rider delivery.' });
+  }
 });
 
 function fail(res, status, code, message) {
   return res.status(status).json({ error: { code, message } });
+}
+
+
+function distanceKm(a, b) {
+  const radians = value => value * Math.PI / 180;
+  const dLat = radians(b.latitude - a.latitude);
+  const dLon = radians(b.longitude - a.longitude);
+  const lat1 = radians(a.latitude);
+  const lat2 = radians(b.latitude);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+async function assignNearestRider(order) {
+  if (!order || order.deliveryMethod !== 'rider' || !order.deliveryLocation || order.rider) return order;
+  const busyRiders = await Order.distinct('rider', {
+    rider: { $ne: null },
+    status: { $in: ['ready_for_pickup', 'picked_up', 'on_the_way'] },
+  });
+  const cutoff = new Date(Date.now() - 10 * 60 * 1000);
+  const candidates = await User.find({
+    role: 'rider',
+    riderAvailability: 'available',
+    riderLocationUpdatedAt: { $gte: cutoff },
+    _id: { $nin: busyRiders },
+    'riderLocation.latitude': { $exists: true },
+    'riderLocation.longitude': { $exists: true },
+  }).select('riderLocation');
+  candidates.sort((a, b) => distanceKm(a.riderLocation, order.deliveryLocation) - distanceKm(b.riderLocation, order.deliveryLocation));
+  const nearest = candidates[0];
+  if (!nearest) {
+    await Order.updateOne({ _id: order._id, rider: null }, { $set: { deliveryAssignmentStatus: 'unavailable' } });
+    return Order.findById(order._id);
+  }
+  const assigned = await Order.findOneAndUpdate(
+    { _id: order._id, rider: null, status: 'ready_for_pickup', deliveryMethod: 'rider' },
+    { $set: { rider: nearest._id, deliveryAssignmentStatus: 'assigned', deliveryAssignedAt: new Date() } },
+    { new: true, runValidators: true },
+  );
+  if (assigned) await User.updateOne({ _id: nearest._id, riderAvailability: 'available' }, { $set: { riderAvailability: 'busy' } });
+  return assigned || Order.findById(order._id);
+}
+
+async function assignPendingRiderOrders() {
+  const pending = await Order.find({
+    deliveryMethod: 'rider', rider: null, status: 'ready_for_pickup',
+    deliveryAssignmentStatus: { $in: ['pending', 'unavailable'] },
+  }).sort({ createdAt: 1 }).limit(50);
+  for (const order of pending) await assignNearestRider(order);
 }
 
 function publicProduct(product) {
@@ -44,7 +99,7 @@ function publicProduct(product) {
     priceKes: product.priceKes, stockQuantity: product.stockQuantity,
     imageUrl: product.imageUrl, isAvailable: product.isAvailable,
     shop: product.shop?.name
-      ? { id: String(product.shop._id || product.shop.id), name: product.shop.name }
+      ? { id: String(product.shop._id || product.shop.id), name: product.shop.name, shopAttendantDeliveryEnabled: Boolean(product.shop.shopAttendantDeliveryEnabled) }
       : undefined,
   };
 }
@@ -55,7 +110,7 @@ router.get('/products', async (req, res, next) => {
     if (req.query.category && req.query.category !== 'All') filter.category = String(req.query.category).slice(0, 60);
     if (req.query.q) filter.$text = { $search: String(req.query.q).slice(0, 80) };
     const products = await Product.find(filter).populate({
-      path: 'shop', match: { isVerified: true, isOpen: true }, select: 'name',
+      path: 'shop', match: { isVerified: true, isOpen: true }, select: 'name shopAttendantDeliveryEnabled',
     }).sort({ createdAt: -1 }).limit(100);
     res.json({ products: products.filter(p => p.shop).map(publicProduct) });
   } catch (error) { next(error); }
@@ -63,7 +118,7 @@ router.get('/products', async (req, res, next) => {
 
 router.get('/shops', async (_req, res, next) => {
   try {
-    const shops = await Shop.find({ isVerified: true, isOpen: true }).select('name area description').sort({ name: 1 }).limit(100);
+    const shops = await Shop.find({ isVerified: true, isOpen: true }).select('name area description shopAttendantDeliveryEnabled').sort({ name: 1 }).limit(100);
     res.json({ shops });
   } catch (error) { next(error); }
 });
@@ -172,6 +227,10 @@ router.post('/orders', requireAuth, async (req, res, next) => {
         throw Object.assign(new Error('An order can contain products from one open, verified shop only.'), { status: 409, code: 'ONE_SHOP_ONLY' });
       }
 
+      if (input.deliveryMethod === 'shop_attendant' && !products[0].shop?.shopAttendantDeliveryEnabled) {
+        throw Object.assign(new Error('This shop has not enabled shop attendant delivery. Choose rider delivery.'), { status: 409, code: 'SHOP_DELIVERY_UNAVAILABLE' });
+      }
+
       const items = [];
       let subtotalKes = 0;
       for (const product of products) {
@@ -206,11 +265,16 @@ router.post('/orders', requireAuth, async (req, res, next) => {
         deliveryFeeKes: DELIVERY_FEE_KES,
         totalKes: subtotalKes + DELIVERY_FEE_KES,
         deliveryAddress: input.deliveryAddress,
+        deliveryMethod: input.deliveryMethod,
+        deliveryAssignmentStatus: input.deliveryMethod === 'shop_attendant' ? 'not_required' : 'pending',
         ...(input.deliveryLocation ? { deliveryLocation: input.deliveryLocation } : {}),
       }], { session });
       createdOrder = order;
     });
 
+    if (createdOrder.deliveryMethod === 'rider' && createdOrder.status === 'ready_for_pickup') {
+      createdOrder = await assignNearestRider(createdOrder);
+    }
     return res.status(201).json({ order: createdOrder });
   } catch (error) {
     if (error.status) return fail(res, error.status, error.code, error.message);
@@ -222,7 +286,7 @@ router.post('/orders', requireAuth, async (req, res, next) => {
 
 router.get('/orders/mine', requireAuth, async (req, res, next) => {
   try {
-    const orders = await Order.find({ customer: req.user.id }).populate('shop', 'name').sort({ createdAt: -1 }).limit(50);
+    const orders = await Order.find({ customer: req.user.id }).populate('shop', 'name').populate('rider', 'fullName phone').sort({ createdAt: -1 }).limit(50);
     res.json({ orders });
   } catch (error) { next(error); }
 });
@@ -280,7 +344,7 @@ router.get('/seller/orders', requireAuth, requireRole('seller'), async (req, res
   try {
     const shop = await Shop.findOne({ owner: req.user.id });
     if (!shop) return fail(res, 404, 'SHOP_NOT_FOUND', 'Shop not found.');
-    const orders = await Order.find({ shop: shop.id }).populate('customer', 'fullName phone').sort({ createdAt: -1 }).limit(100);
+    const orders = await Order.find({ shop: shop.id }).populate('customer', 'fullName phone').populate('rider', 'fullName phone').sort({ createdAt: -1 }).limit(100);
     res.json({ orders });
   } catch (error) { next(error); }
 });
@@ -296,7 +360,11 @@ router.patch('/seller/orders/:id/status', requireAuth, requireRole('seller'), as
       { $set: { status: input.status } }, { new: true, runValidators: true },
     );
     if (!order) return fail(res, 404, 'ORDER_NOT_FOUND', 'Order not found or its status can no longer be changed.');
-    res.json({ order });
+    let updatedOrder = order;
+    if (input.status === 'ready_for_pickup' && order.deliveryMethod === 'rider' && !order.rider) {
+      updatedOrder = await assignNearestRider(order);
+    }
+    res.json({ order: updatedOrder });
   } catch (error) { next(error); }
 });
 
@@ -353,6 +421,52 @@ router.patch('/admin/shops/:id/verification', requireAuth, requireRole('admin'),
     const shop = await Shop.findByIdAndUpdate(id, { $set: { isVerified: input.isVerified } }, { new: true });
     if (!shop) return fail(res, 404, 'SHOP_NOT_FOUND', 'Shop not found.');
     res.json({ shop });
+  } catch (error) { next(error); }
+});
+
+
+router.get('/rider/availability', requireAuth, requireRole('rider'), async (req, res, next) => {
+  try {
+    const rider = await User.findById(req.user.id).select('riderAvailability riderLocation riderLocationUpdatedAt');
+    res.json({ availability: rider?.riderAvailability || 'offline', location: rider?.riderLocation || null, updatedAt: rider?.riderLocationUpdatedAt || null });
+  } catch (error) { next(error); }
+});
+
+router.patch('/rider/availability', requireAuth, requireRole('rider'), async (req, res, next) => {
+  try {
+    const input = z.object({
+      isAvailable: z.boolean(),
+      latitude: z.number().min(-90).max(90).optional(),
+      longitude: z.number().min(-180).max(180).optional(),
+    }).refine(value => !value.isAvailable || (value.latitude !== undefined && value.longitude !== undefined), {
+      message: 'Share your current GPS location before going online.',
+    }).parse(req.body);
+    if (!input.isAvailable && await Order.exists({ rider: req.user.id, status: { $in: ['ready_for_pickup', 'picked_up', 'on_the_way'] } })) {
+      return fail(res, 409, 'ACTIVE_DELIVERY', 'Complete your assigned delivery before going offline.');
+    }
+    const update = { riderAvailability: input.isAvailable ? 'available' : 'offline' };
+    if (input.latitude !== undefined && input.longitude !== undefined) {
+      update.riderLocation = { latitude: input.latitude, longitude: input.longitude };
+      update.riderLocationUpdatedAt = new Date();
+    }
+    await User.updateOne({ _id: req.user.id, role: 'rider' }, { $set: update });
+    if (input.isAvailable) await assignPendingRiderOrders();
+    const rider = await User.findById(req.user.id).select('riderAvailability riderLocation riderLocationUpdatedAt');
+    res.json({ availability: rider.riderAvailability, location: rider.riderLocation, updatedAt: rider.riderLocationUpdatedAt });
+  } catch (error) { next(error); }
+});
+
+router.post('/rider/location', requireAuth, requireRole('rider'), async (req, res, next) => {
+  try {
+    const input = z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }).parse(req.body);
+    const rider = await User.findOneAndUpdate(
+      { _id: req.user.id, role: 'rider', riderAvailability: { $in: ['available', 'busy'] } },
+      { $set: { riderLocation: input, riderLocationUpdatedAt: new Date() } },
+      { new: true },
+    ).select('riderAvailability riderLocation riderLocationUpdatedAt');
+    if (!rider) return fail(res, 409, 'RIDER_OFFLINE', 'Go online before sharing your location.');
+    if (rider.riderAvailability === 'available') await assignPendingRiderOrders();
+    res.json({ location: rider.riderLocation, updatedAt: rider.riderLocationUpdatedAt });
   } catch (error) { next(error); }
 });
 
@@ -490,6 +604,7 @@ router.patch('/admin/orders/:id/assign-rider', requireAuth, requireRole('admin')
       { $set: { rider: rider.id } }, { new: true, runValidators: true },
     ).populate('rider', 'fullName phone');
     if (!order) return fail(res, 409, 'ORDER_NOT_ASSIGNABLE', 'Order must be ready for pickup before assigning a rider.');
+    await User.updateOne({ _id: rider.id }, { $set: { riderAvailability: 'busy' } });
     res.json({ order });
   } catch (error) { next(error); }
 });
@@ -544,6 +659,7 @@ router.patch('/rider/orders/:id/status', requireAuth, requireRole('rider'), asyn
       { $set: update }, { new: true, runValidators: true },
     );
     if (!order) return fail(res, 409, 'ORDER_STATUS_CONFLICT', 'This delivery cannot move to that status.');
+    if (input.status === 'delivered') await User.updateOne({ _id: req.user.id }, { $set: { riderAvailability: 'available' } });
     res.json({ order });
   } catch (error) { next(error); }
 });
