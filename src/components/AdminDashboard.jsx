@@ -22,21 +22,25 @@ export default function AdminDashboard() {
   const refresh = useCallback(async () => {
     setBusy(true);
     try {
-      const [overview, applicationData, shopData, orderData, userData, productData, deliveryData] = await Promise.all([
+      // Load each admin panel independently so one failed endpoint cannot block the others.
+      const results = await Promise.allSettled([
         api('/admin/overview'), api('/admin/seller-applications'), api('/admin/shops'),
         api('/admin/orders'), api('/admin/users'), api('/admin/products'), api('/admin/delivery-map'),
       ]);
-      setMetrics(overview.metrics || {});
-      setApplications(applicationData.applications || []);
-      setShops(shopData.shops || []);
-      setProducts(productData.products || []);
-      setOrders(orderData.orders || []);
-      setUsers(userData.users || []);
-      setDeliveries(deliveryData.deliveries || []);
-      setRiders((userData.users || []).filter(user => user.role === 'rider'));
-      setMessage('');
-    } catch (error) { setMessage(error.message); }
-    finally { setBusy(false); }
+      const [overview, applicationData, shopData, orderData, userData, productData, deliveryData] = results;
+      if (overview.status === 'fulfilled') setMetrics(overview.value.metrics || {});
+      if (applicationData.status === 'fulfilled') setApplications(applicationData.value.applications || []);
+      if (shopData.status === 'fulfilled') setShops(shopData.value.shops || []);
+      if (orderData.status === 'fulfilled') setOrders(orderData.value.orders || []);
+      if (userData.status === 'fulfilled') {
+        setUsers(userData.value.users || []);
+        setRiders((userData.value.users || []).filter(user => user.role === 'rider'));
+      }
+      if (productData.status === 'fulfilled') setProducts(productData.value.products || []);
+      if (deliveryData.status === 'fulfilled') setDeliveries(deliveryData.value.deliveries || []);
+      const errors = results.filter(result => result.status === 'rejected').map(result => result.reason?.message || 'A dashboard section could not load.');
+      setMessage(errors.length ? errors.join(' · ') : '');
+    } finally { setBusy(false); }
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
