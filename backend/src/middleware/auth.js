@@ -43,5 +43,5 @@ export function requireRole(...allowedRoles) {
 }
 
 export function createAccessToken(user) {
-  return jwt.sign({ sub: user.id, role: user.role }, jwtSecret(), { expiresIn: '1d' });
+  return jwt.sign({ sub: user.id, role: user.role }, jwtSecret(), { expiresIn: '7d' });
 }
