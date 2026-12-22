@@ -25,6 +25,7 @@ function publicUser(user) {
     email: user.email,
     phone: user.phone,
     role: user.role,
+    roles: [...new Set([user.role, ...(user.additionalRoles || [])])],
   };
 }
 
