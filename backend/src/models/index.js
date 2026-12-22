@@ -118,7 +118,10 @@ const businessEntrySchema = new Schema({
   entryType: { type: String, enum: ['sale', 'expense'], required: true },
   description: { type: String, trim: true, required: true, maxlength: 300 },
   amountKes: { type: Number, required: true, min: 0 },
+  order: { type: Schema.Types.ObjectId, ref: 'Order', default: null },
 }, { timestamps: true });
+
+businessEntrySchema.index({ order: 1 }, { unique: true, sparse: true });
 
 const riderLocationSchema = new Schema({
   rider: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
