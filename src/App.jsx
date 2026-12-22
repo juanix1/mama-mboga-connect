@@ -360,15 +360,13 @@ export default function App() {
   };
 
   const addLedgerEntry = async () => {
-    const entryType = window.prompt('Record type: sale or expense', 'sale');
-    if (!['sale', 'expense'].includes(entryType)) return;
-    const description = window.prompt('Short description');
+    const description = window.prompt('Expense description');
     if (!description) return;
-    const amountKes = Number(window.prompt('Amount in KSh'));
+    const amountKes = Number(window.prompt('Expense amount in KSh'));
     if (!Number.isFinite(amountKes) || amountKes <= 0) return announce('Enter a valid amount.');
     try {
-      await api('/seller/ledger', { method: 'POST', body: { entryType, description, amountKes } });
-      announce('Business entry saved.');
+      await api('/seller/ledger', { method: 'POST', body: { entryType: 'expense', description, amountKes } });
+      announce('Expense saved. Sales are recorded automatically when orders are completed.');
       await loadAccount();
     } catch (error) { announce(error.message); }
   };
@@ -434,7 +432,7 @@ export default function App() {
       {tab === 'dashboard' && <section className="dashboard"><span className="eyebrow">SELLER WORKSPACE · GITHURAI 45</span><h1>{myShop?.name || 'Your seller workspace'}</h1>
         {!user ? <div className="panel"><p>Sign in to manage your shop.</p></div> : !hasRole(user, 'seller') ? <div className="panel"><h2>{sellerApplication?.status === 'pending' ? 'Application under review' : 'Become a Mama Mboga seller'}</h2><p>{sellerApplication?.status === 'pending' ? 'Your seller application is being reviewed.' : 'Apply to sell on Mama Mboga Connect. Our team will review your details.'}</p><button className="primary-btn" onClick={applyToSell} disabled={sellerApplication?.status === 'pending'}>{sellerApplication?.status === 'pending' ? 'Application under review' : 'Submit seller application'}</button></div> : !myShop ? <div className="panel"><h2>Create your shop</h2><p>Your seller account is approved. Create your shop profile to start listing produce.</p><button className="primary-btn" onClick={createShop}>Create shop profile</button></div> : <>
           <div className="panel"><h2>Shop status: {myShop.isVerified ? 'Verified' : 'Awaiting verification'}</h2><p>{myShop.isVerified ? 'Your shop can appear in the public marketplace.' : 'Your shop remains private until an administrator verifies it.'}</p><div className="shop-delivery-setting"><div><b>Shop attendant delivery</b><small>{myShop.shopAttendantDeliveryEnabled ? 'Customers can choose delivery by your own attendant.' : 'Allow customers to choose your shop attendant for delivery.'}</small></div><button className={myShop.shopAttendantDeliveryEnabled ? 'add-btn' : 'primary-btn'} onClick={toggleShopAttendantDelivery}>{myShop.shopAttendantDeliveryEnabled ? 'Disable' : 'Enable'}</button></div><button className="primary-btn" onClick={addProduct}><Plus size={16}/> Add produce</button></div>
-          <div className="panel ledger-panel"><div className="drawer-head"><h2>Sales & expenses</h2><button className="add-btn" onClick={addLedgerEntry}><Plus size={14}/> Record entry</button></div><div className="ledger-summary"><span>Sales <b>{kes(sales)}</b></span><span>Expenses <b>{kes(expenses)}</b></span><span>Balance <b>{kes(sales - expenses)}</b></span></div>{ledger.map(entry => <div className="stock-row" key={entry.id}><span>{entry.description}<small>{entry.entryType}</small></span><b>{entry.entryType === 'expense' ? '-' : '+'}{kes(entry.amountKes)}</b></div>)}</div>
+          <div className="panel ledger-panel"><div className="drawer-head"><h2>Sales & expenses</h2><button className="add-btn" onClick={addLedgerEntry}><Plus size={14}/> Record expense</button></div><div className="ledger-summary"><span>Sales <b>{kes(sales)}</b></span><span>Expenses <b>{kes(expenses)}</b></span><span>Balance <b>{kes(sales - expenses)}</b></span></div>{ledger.map(entry => <div className="stock-row" key={entry.id}><span>{entry.description}<small>{entry.entryType}</small></span><b>{entry.entryType === 'expense' ? '-' : '+'}{kes(entry.amountKes)}</b></div>)}</div>
           <div className="dash-columns"><div className="panel"><h2>Your stock</h2>{myProducts.map(product => <div className="stock-row" key={product.id}><span>{product.name}</span><b>{kes(product.priceKes)}/{product.unit}</b><small>{product.stockQuantity} in stock</small><button className="add-btn" onClick={() => updateProduct(product)}>Edit</button></div>)}</div>
             <div className="panel"><h2>Incoming orders</h2>{sellerOrders.length === 0 ? <p>No real orders yet.</p> : sellerOrders.map(order => <div className="stock-row" key={order.id}><span><b>{order.orderCode}</b><small>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</small></span><div><b>{kes(order.totalKes)}</b><small>{order.deliveryMethod === 'shop_attendant' ? 'Shop attendant delivery' : 'Rider delivery'}{order.rider?.fullName ? ' · Rider: ' + order.rider.fullName : ''}</small><select aria-label="Update order status" value={order.status} disabled={['awaiting_confirmation', 'completed', 'disputed', 'cancelled'].includes(order.status) || (['ready_for_pickup', 'picked_up', 'on_the_way'].includes(order.status) && order.deliveryMethod !== 'shop_attendant')} onChange={event => updateOrderStatus(order, event.target.value)}>{['pending', 'accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'on_the_way', 'delivered', 'awaiting_confirmation', 'cancelled'].map(status => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select></div></div>)}</div>
           </div>
