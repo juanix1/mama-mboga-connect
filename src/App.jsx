@@ -68,6 +68,7 @@ export default function App() {
   const [ledger, setLedger] = useState([]);
   const [orderLocations, setOrderLocations] = useState({});
   const [deliveryPicker, setDeliveryPicker] = useState(false);
+  const [deliveryMethod, setDeliveryMethod] = useState('rider');
   const [deliveryAddress, setDeliveryAddress] = useState('Githurai 45');
   const [deliveryLocation, setDeliveryLocation] = useState(null);
 
@@ -248,6 +249,15 @@ export default function App() {
     } catch (error) { announce(error.message); }
   };
 
+  const toggleShopAttendantDelivery = async () => {
+    try {
+      await api('/shops/me', { method: 'PATCH', body: { shopAttendantDeliveryEnabled: !myShop?.shopAttendantDeliveryEnabled } });
+      announce(myShop?.shopAttendantDeliveryEnabled ? 'Shop attendant delivery disabled.' : 'Shop attendant delivery enabled.');
+      await loadAccount();
+      await loadMarket();
+    } catch (error) { announce(error.message); }
+  };
+
   const addProduct = async () => {
     const name = window.prompt('Produce name');
     if (!name) return;
@@ -280,17 +290,21 @@ export default function App() {
 
   const checkout = async () => {
     if (!user) { setShowCart(false); setAuthMode('signin'); return; }
+    setDeliveryMethod('rider');
     setDeliveryPicker(true);
   };
 
   const placeOrder = async () => {
     if (!deliveryAddress.trim()) return announce('Enter a delivery address or landmark.');
+    if (deliveryMethod === 'rider' && !deliveryLocation) return announce('Pin your delivery point so we can find the nearest available rider.');
+    if (deliveryMethod === 'shop_attendant' && !cartItems[0]?.shop?.shopAttendantDeliveryEnabled) return announce('This shop has not enabled shop attendant delivery.');
     try {
       const result = await api('/orders', {
         method: 'POST',
         body: {
           items: cartItems.map(product => ({ productId: product.id, quantity: cart[product.id] })),
           deliveryAddress: deliveryAddress.trim(),
+          deliveryMethod,
           ...(deliveryLocation ? { deliveryLocation } : {}),
         },
       });
@@ -415,10 +429,10 @@ export default function App() {
 
       {tab === 'dashboard' && <section className="dashboard"><span className="eyebrow">SELLER WORKSPACE · GITHURAI 45</span><h1>{myShop?.name || 'Your seller workspace'}</h1>
         {!user ? <div className="panel"><p>Sign in to manage your shop.</p></div> : user.role !== 'seller' ? <div className="panel"><h2>{sellerApplication?.status === 'pending' ? 'Application under review' : 'Become a Mama Mboga seller'}</h2><p>{sellerApplication?.status === 'pending' ? 'Your seller application is being reviewed.' : 'Apply to sell on Mama Mboga Connect. Our team will review your details.'}</p><button className="primary-btn" onClick={applyToSell} disabled={sellerApplication?.status === 'pending'}>{sellerApplication?.status === 'pending' ? 'Application under review' : 'Submit seller application'}</button></div> : !myShop ? <div className="panel"><h2>Create your shop</h2><p>Your seller account is approved. Create your shop profile to start listing produce.</p><button className="primary-btn" onClick={createShop}>Create shop profile</button></div> : <>
-          <div className="panel"><h2>Shop status: {myShop.isVerified ? 'Verified' : 'Awaiting verification'}</h2><p>{myShop.isVerified ? 'Your shop can appear in the public marketplace.' : 'Your shop remains private until an administrator verifies it.'}</p><button className="primary-btn" onClick={addProduct}><Plus size={16}/> Add produce</button></div>
+          <div className="panel"><h2>Shop status: {myShop.isVerified ? 'Verified' : 'Awaiting verification'}</h2><p>{myShop.isVerified ? 'Your shop can appear in the public marketplace.' : 'Your shop remains private until an administrator verifies it.'}</p><div className="shop-delivery-setting"><div><b>Shop attendant delivery</b><small>{myShop.shopAttendantDeliveryEnabled ? 'Customers can choose delivery by your own attendant.' : 'Allow customers to choose your shop attendant for delivery.'}</small></div><button className={myShop.shopAttendantDeliveryEnabled ? 'add-btn' : 'primary-btn'} onClick={toggleShopAttendantDelivery}>{myShop.shopAttendantDeliveryEnabled ? 'Disable' : 'Enable'}</button></div><button className="primary-btn" onClick={addProduct}><Plus size={16}/> Add produce</button></div>
           <div className="panel ledger-panel"><div className="drawer-head"><h2>Sales & expenses</h2><button className="add-btn" onClick={addLedgerEntry}><Plus size={14}/> Record entry</button></div><div className="ledger-summary"><span>Sales <b>{kes(sales)}</b></span><span>Expenses <b>{kes(expenses)}</b></span><span>Balance <b>{kes(sales - expenses)}</b></span></div>{ledger.map(entry => <div className="stock-row" key={entry.id}><span>{entry.description}<small>{entry.entryType}</small></span><b>{entry.entryType === 'expense' ? '-' : '+'}{kes(entry.amountKes)}</b></div>)}</div>
           <div className="dash-columns"><div className="panel"><h2>Your stock</h2>{myProducts.map(product => <div className="stock-row" key={product.id}><span>{product.name}</span><b>{kes(product.priceKes)}/{product.unit}</b><small>{product.stockQuantity} in stock</small><button className="add-btn" onClick={() => updateProduct(product)}>Edit</button></div>)}</div>
-            <div className="panel"><h2>Incoming orders</h2>{sellerOrders.length === 0 ? <p>No real orders yet.</p> : sellerOrders.map(order => <div className="stock-row" key={order.id}><span><b>{order.orderCode}</b><small>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</small></span><div><b>{kes(order.totalKes)}</b><select aria-label="Update order status" value={order.status} disabled={['ready_for_pickup', 'picked_up', 'on_the_way', 'delivered', 'cancelled'].includes(order.status)} onChange={event => updateOrderStatus(order, event.target.value)}>{['pending', 'accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'on_the_way', 'delivered', 'cancelled'].map(status => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select></div></div>)}</div>
+            <div className="panel"><h2>Incoming orders</h2>{sellerOrders.length === 0 ? <p>No real orders yet.</p> : sellerOrders.map(order => <div className="stock-row" key={order.id}><span><b>{order.orderCode}</b><small>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</small></span><div><b>{kes(order.totalKes)}</b><small>{order.deliveryMethod === 'shop_attendant' ? 'Shop attendant delivery' : 'Rider delivery'}{order.rider?.fullName ? ' · Rider: ' + order.rider.fullName : ''}</small><select aria-label="Update order status" value={order.status} disabled={['awaiting_confirmation', 'completed', 'disputed', 'cancelled'].includes(order.status) || (['ready_for_pickup', 'picked_up', 'on_the_way'].includes(order.status) && order.deliveryMethod !== 'shop_attendant')} onChange={event => updateOrderStatus(order, event.target.value)}>{['pending', 'accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'on_the_way', 'delivered', 'awaiting_confirmation', 'cancelled'].map(status => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select></div></div>)}</div>
           </div>
         </>}
       </section>}
@@ -431,12 +445,19 @@ export default function App() {
 
     {deliveryPicker && <div className="overlay" onClick={() => setDeliveryPicker(false)}><section className="auth-modal delivery-picker" role="dialog" aria-modal="true" aria-labelledby="delivery-title" onClick={event => event.stopPropagation()}>
       <div className="drawer-head"><div><span className="eyebrow">DELIVERY LOCATION</span><h2 id="delivery-title">Pin your drop-off point</h2></div><button className="icon-btn" onClick={() => setDeliveryPicker(false)}><X/></button></div>
-      <p>Enter a landmark or address, then tap the map or drag the pin to the exact delivery point.</p>
+      <p>Choose who will bring your order, then enter your delivery address.</p>
+      <div className="delivery-options">
+        <button type="button" className={deliveryMethod === 'rider' ? 'selected' : ''} onClick={() => setDeliveryMethod('rider')}><Bike size={18}/><span><b>Deliver with a rider</b><small>We find the nearest available rider automatically.</small></span></button>
+        {cartItems[0]?.shop?.shopAttendantDeliveryEnabled && <button type="button" className={deliveryMethod === 'shop_attendant' ? 'selected' : ''} onClick={() => setDeliveryMethod('shop_attendant')}><Store size={18}/><span><b>Deliver with shop attendant</b><small>Your shop handles the delivery.</small></span></button>}
+      </div>
       <label>Delivery address or landmark<input value={deliveryAddress} onChange={event => setDeliveryAddress(event.target.value)} placeholder="House, street, stage or landmark" /></label>
-      <button type="button" className="add-btn" onClick={useCurrentDeliveryLocation}><MapPin size={14}/> Use my current location</button>
-      <MapView center={[-1.2078,36.9075]} markers={deliveryLocation?[{latitude:deliveryLocation.latitude,longitude:deliveryLocation.longitude,label:'Your delivery point',draggable:true}]:[]} onPick={setDeliveryLocation} height={330}/>
-      <small className="disclaimer">{deliveryLocation ? `Pinned: ${deliveryLocation.latitude.toFixed(5)}, ${deliveryLocation.longitude.toFixed(5)}` : 'No map pin selected yet. You can still place an order using the address only.'}</small>
-      <button className="primary-btn full" onClick={placeOrder}>Confirm location & place order <ArrowRight size={16}/></button>
+      {deliveryMethod === 'rider' && <>
+        <button type="button" className="add-btn" onClick={useCurrentDeliveryLocation}><MapPin size={14}/> Use my current location</button>
+        <MapView center={[-1.2078,36.9075]} markers={deliveryLocation?[{latitude:deliveryLocation.latitude,longitude:deliveryLocation.longitude,label:'Your delivery point',draggable:true}]:[]} onPick={setDeliveryLocation} height={300}/>
+        <small className="disclaimer">{deliveryLocation ? `Pinned: ${deliveryLocation.latitude.toFixed(5)}, ${deliveryLocation.longitude.toFixed(5)}` : 'Pin your exact delivery point to help us select the nearest available rider.'}</small>
+      </>}
+      {deliveryMethod === 'shop_attendant' && <small className="disclaimer">The shop attendant will contact you to coordinate delivery. Share a clear landmark above.</small>}
+      <button className="primary-btn full" onClick={placeOrder}>{deliveryMethod === 'rider' ? 'Find a rider & place order' : 'Place order with shop attendant'} <ArrowRight size={16}/></button>
     </section></div>}
     {authMode && <div className="overlay auth-overlay" onClick={() => !busy && setAuthMode('')}><section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={event => event.stopPropagation()}>
       <div className="drawer-head"><div><span className="eyebrow">MAMA MBOGA CONNECT</span><h2 id="auth-title">{authMode === 'signup' ? 'Create your account' : 'Welcome back'}</h2></div><button className="icon-btn" onClick={() => setAuthMode('')}><X/></button></div>
