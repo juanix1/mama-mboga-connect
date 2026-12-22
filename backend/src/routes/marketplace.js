@@ -45,6 +45,25 @@ function fail(res, status, code, message) {
 }
 
 
+async function recordCompletedSale(order) {
+  if (!order || order.status !== 'completed' || !order.completedAt) return null;
+  return BusinessEntry.findOneAndUpdate(
+    { order: order._id },
+    {
+      $setOnInsert: {
+        shop: order.shop,
+        order: order._id,
+        entryType: 'sale',
+        description: `Order ${order.orderCode}`,
+        amountKes: order.subtotalKes,
+        createdAt: order.completedAt,
+        updatedAt: order.completedAt,
+      },
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true },
+  );
+}
+
 function distanceKm(a, b) {
   const radians = value => value * Math.PI / 180;
   const dLat = radians(b.latitude - a.latitude);
@@ -307,6 +326,7 @@ router.patch('/orders/:id/confirm-receipt', requireAuth, async (req, res, next) 
       { new: true, runValidators: true },
     );
     if (!order) return fail(res, 409, 'ORDER_NOT_CONFIRMABLE', 'Only a delivered order can be confirmed, and it can only be confirmed once.');
+    await recordCompletedSale(order);
     res.json({ order });
   } catch (error) { next(error); }
 });
@@ -640,6 +660,7 @@ router.patch('/admin/orders/:id/status', requireAuth, requireRole('admin'), asyn
     if (input.status === 'delivered') { update.status = 'awaiting_confirmation'; update.deliveredAt = new Date(); }
     const order = await Order.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true });
     if (!order) return fail(res, 404, 'ORDER_NOT_FOUND', 'Order not found.');
+    if (input.status === 'completed') await recordCompletedSale(order);
     if (previous.rider && ['delivered', 'awaiting_confirmation', 'completed', 'cancelled'].includes(input.status)) {
       const stillActive = await Order.exists({ rider: previous.rider, status: { $in: ['ready_for_pickup', 'picked_up', 'on_the_way'] } });
       if (!stillActive) {
@@ -662,6 +683,7 @@ router.patch('/admin/orders/:id/resolve-dispute', requireAuth, requireRole('admi
       { new: true, runValidators: true },
     );
     if (!order) return fail(res, 409, 'DISPUTE_NOT_OPEN', 'This order does not have an open dispute.');
+    if (input.decision === 'completed') await recordCompletedSale(order);
     res.json({ order });
   } catch (error) { next(error); }
 });
