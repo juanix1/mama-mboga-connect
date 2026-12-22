@@ -32,6 +32,9 @@ function OrderProgress({ order, onUpdated }) {
       <span className={cancelled ? 'progress-pill cancelled' : 'progress-pill'}>{cancelled ? 'Cancelled' : order.status === 'disputed' ? 'Support review' : order.status === 'completed' ? 'Completed' : 'In progress'}</span>
     </div>
     <p className="progress-detail">{cancelled ? 'This order was cancelled. Contact the shop if you need help.' : order.status === 'disputed' ? 'Your report has been sent to our support team for review.' : current?.detail}</p>
+    {order.deliveryMethod === 'shop_attendant' && <p className="delivery-assignment-note">Delivery: your shop attendant will bring this order.</p>}
+    {order.deliveryMethod === 'rider' && order.rider && <p className="delivery-assignment-note">Assigned rider: <b>{order.rider.fullName}</b>{order.rider.phone ? ' · ' + order.rider.phone : ''}</p>}
+    {order.deliveryMethod === 'rider' && order.deliveryAssignmentStatus === 'unavailable' && <p className="delivery-assignment-note">No rider is available yet. We will retry when a rider comes online.</p>}
     {!cancelled && <ol className="progress-steps">
       {orderStages.map((stage, index) => <li key={stage.status} className={index < currentIndex ? 'complete' : index === currentIndex ? 'current' : ''}>
         <span className="progress-dot">{index < currentIndex ? '✓' : index + 1}</span>
