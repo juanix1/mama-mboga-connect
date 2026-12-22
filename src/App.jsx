@@ -60,37 +60,76 @@ export default function App() {
       setUser(null);
       setSellerApplication(null);
       setMyShop(null);
+      setMyProducts([]);
+      setSellerOrders([]);
+      setLedger([]);
       setOrders([]);
       return;
     }
+
+    // Authentication is the only request allowed to end the local session.
+    // A missing shop or a temporary dashboard API failure must never log out a seller.
+    let currentUser;
     try {
-      const [{ user: currentUser }, seller, customerOrders] = await Promise.all([
-        api('/auth/me'), api('/seller/me'), api('/orders/mine'),
-      ]);
+      const result = await api('/auth/me');
+      currentUser = result.user;
       setUser(currentUser);
-      setSellerApplication(seller.application);
-      setMyShop(seller.shop);
-      setOrders(customerOrders.orders || []);
-      if (currentUser.role === 'seller' && seller.shop) {
-        const [productResult, orderResult, ledgerResult] = await Promise.all([
-          api('/products/mine'), api('/seller/orders'), api('/seller/ledger'),
-        ]);
-        setMyProducts(productResult.products || []);
-        setSellerOrders(orderResult.orders || []);
-        setLedger(ledgerResult.entries || []);
-      } else {
-        // An approved seller may not have created a Shop document yet.
-        // Keep the seller signed in so the dashboard can show "Create your shop".
-        setMyProducts([]);
-        setSellerOrders([]);
-        setLedger([]);
-      }
     } catch (error) {
-      setUser(null);
-      setToken(null);
+      if (error.status === 401) {
+        setToken(null);
+        setUser(null);
+      }
       announce(error.message);
+      return;
     }
-  }, []);
+
+    const [sellerResult, ordersResult] = await Promise.allSettled([
+      api('/seller/me'),
+      api('/orders/mine'),
+    ]);
+
+    let shop = myShop;
+    if (sellerResult.status === 'fulfilled') {
+      setSellerApplication(sellerResult.value.application || null);
+      shop = sellerResult.value.shop || null;
+      setMyShop(shop);
+    } else {
+      announce(sellerResult.reason?.message || 'Could not load your seller profile. Your session is still active.');
+    }
+
+    if (ordersResult.status === 'fulfilled') {
+      setOrders(ordersResult.value.orders || []);
+    } else {
+      announce(ordersResult.reason?.message || 'Could not load your orders. Your session is still active.');
+    }
+
+    if (currentUser.role !== 'seller') {
+      setMyProducts([]);
+      setSellerOrders([]);
+      setLedger([]);
+      return;
+    }
+
+    if (!shop) {
+      // A seller without a Shop document remains signed in and can create one.
+      setMyProducts([]);
+      setSellerOrders([]);
+      setLedger([]);
+      return;
+    }
+
+    const [productsResult, sellerOrdersResult, ledgerResult] = await Promise.allSettled([
+      api('/products/mine'),
+      api('/seller/orders'),
+      api('/seller/ledger'),
+    ]);
+    if (productsResult.status === 'fulfilled') setMyProducts(productsResult.value.products || []);
+    else announce(productsResult.reason?.message || 'Could not load your products. Your session is still active.');
+    if (sellerOrdersResult.status === 'fulfilled') setSellerOrders(sellerOrdersResult.value.orders || []);
+    else announce(sellerOrdersResult.reason?.message || 'Could not load seller orders. Your session is still active.');
+    if (ledgerResult.status === 'fulfilled') setLedger(ledgerResult.value.entries || []);
+    else announce(ledgerResult.reason?.message || 'Could not load your business records. Your session is still active.');
+  }, [myShop]);
 
   useEffect(() => { loadMarket(); }, [loadMarket]);
   useEffect(() => { loadAccount(); }, [loadAccount]);
