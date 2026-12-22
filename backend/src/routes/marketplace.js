@@ -227,6 +227,55 @@ router.get('/orders/mine', requireAuth, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+
+router.patch('/orders/:id/confirm-receipt', requireAuth, async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const order = await Order.findOneAndUpdate(
+      { _id: id, customer: req.user.id, status: { $in: ['delivered', 'awaiting_confirmation'] }, completedAt: null },
+      { $set: { status: 'completed', completedAt: new Date() } },
+      { new: true, runValidators: true },
+    );
+    if (!order) return fail(res, 409, 'ORDER_NOT_CONFIRMABLE', 'Only a delivered order can be confirmed, and it can only be confirmed once.');
+    res.json({ order });
+  } catch (error) { next(error); }
+});
+
+router.post('/orders/:id/dispute', requireAuth, async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const input = z.object({
+      reason: z.enum(['missing_items', 'damaged_items', 'wrong_order', 'not_received', 'other']),
+      details: z.string().trim().max(1000).optional().default(''),
+    }).parse(req.body);
+    const order = await Order.findOneAndUpdate(
+      { _id: id, customer: req.user.id, status: { $in: ['delivered', 'awaiting_confirmation'] } },
+      { $set: { status: 'disputed', dispute: { ...input, openedAt: new Date(), resolvedAt: null } } },
+      { new: true, runValidators: true },
+    );
+    if (!order) return fail(res, 409, 'ORDER_NOT_DISPUTABLE', 'A problem can only be reported for a delivered order that has not been completed.');
+    res.status(201).json({ order });
+  } catch (error) { next(error); }
+});
+
+router.post('/orders/:id/review', requireAuth, async (req, res, next) => {
+  try {
+    const id = objectId.parse(req.params.id);
+    const input = z.object({
+      rating: z.number().int().min(1).max(5),
+      deliveryRating: z.number().int().min(1).max(5),
+      comment: z.string().trim().max(1000).optional().default(''),
+    }).parse(req.body);
+    const order = await Order.findOneAndUpdate(
+      { _id: id, customer: req.user.id, status: 'completed', 'review.submittedAt': null },
+      { $set: { review: { ...input, submittedAt: new Date() } } },
+      { new: true, runValidators: true },
+    );
+    if (!order) return fail(res, 409, 'ORDER_NOT_REVIEWABLE', 'Only completed orders can be reviewed, and each order can be reviewed once.');
+    res.status(201).json({ order });
+  } catch (error) { next(error); }
+});
+
 router.get('/seller/orders', requireAuth, requireRole('seller'), async (req, res, next) => {
   try {
     const shop = await Shop.findOne({ owner: req.user.id });
@@ -373,7 +422,7 @@ router.get('/admin/overview', requireAuth, requireRole('admin'), async (_req, re
       User.countDocuments(), User.countDocuments({ role: 'customer' }), User.countDocuments({ role: 'seller' }),
       User.countDocuments({ role: 'rider' }), SellerApplication.countDocuments({ status: 'pending' }),
       Shop.countDocuments(), Shop.countDocuments({ isVerified: false }), Product.countDocuments(),
-      Order.countDocuments(), Order.countDocuments({ status: { $nin: ['delivered', 'cancelled'] } }),
+      Order.countDocuments(), Order.countDocuments({ status: { $nin: ['completed', 'cancelled'] } }),
     ]);
     res.json({ metrics: { users, customers, sellers, riders, pendingApplications, shops, unverifiedShops, products, orders, openOrders } });
   } catch (error) { next(error); }
@@ -450,7 +499,7 @@ router.patch('/admin/orders/:id/status', requireAuth, requireRole('admin'), asyn
     const id = objectId.parse(req.params.id);
     const input = z.object({ status: z.enum(['accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'on_the_way', 'delivered', 'cancelled']) }).parse(req.body);
     const update = { status: input.status };
-    if (input.status === 'delivered') update.deliveredAt = new Date();
+    if (input.status === 'delivered') { update.status = 'awaiting_confirmation'; update.deliveredAt = new Date(); }
     const order = await Order.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true });
     if (!order) return fail(res, 404, 'ORDER_NOT_FOUND', 'Order not found.');
     res.json({ order });
@@ -474,7 +523,7 @@ router.patch('/rider/orders/:id/status', requireAuth, requireRole('rider'), asyn
       ? ['ready_for_pickup']
       : input.status === 'on_the_way' ? ['picked_up'] : ['on_the_way'];
     const update = { status: input.status };
-    if (input.status === 'delivered') update.deliveredAt = new Date();
+    if (input.status === 'delivered') { update.status = 'awaiting_confirmation'; update.deliveredAt = new Date(); }
     const order = await Order.findOneAndUpdate(
       { _id: id, rider: req.user.id, status: { $in: allowed } },
       { $set: update }, { new: true, runValidators: true },
