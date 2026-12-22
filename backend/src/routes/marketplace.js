@@ -567,7 +567,7 @@ router.get('/admin/users', requireAuth, requireRole('admin'), async (req, res, n
   try {
     const filter = {};
     if (['customer', 'seller', 'rider', 'admin'].includes(String(req.query.role))) filter.role = String(req.query.role);
-    const users = await User.find(filter).select('fullName email phone role createdAt').sort({ createdAt: -1 }).limit(200);
+    const users = await User.find(filter).select('fullName email phone role riderAvailability riderLocationUpdatedAt createdAt').sort({ createdAt: -1 }).limit(200);
     res.json({ users });
   } catch (error) { next(error); }
 });
@@ -634,10 +634,19 @@ router.patch('/admin/orders/:id/status', requireAuth, requireRole('admin'), asyn
   try {
     const id = objectId.parse(req.params.id);
     const input = z.object({ status: z.enum(['accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'on_the_way', 'delivered', 'awaiting_confirmation', 'completed', 'cancelled']) }).parse(req.body);
+    const previous = await Order.findById(id).select('rider status');
+    if (!previous) return fail(res, 404, 'ORDER_NOT_FOUND', 'Order not found.');
     const update = { status: input.status };
     if (input.status === 'delivered') { update.status = 'awaiting_confirmation'; update.deliveredAt = new Date(); }
     const order = await Order.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true });
     if (!order) return fail(res, 404, 'ORDER_NOT_FOUND', 'Order not found.');
+    if (previous.rider && ['delivered', 'awaiting_confirmation', 'cancelled'].includes(input.status)) {
+      const stillActive = await Order.exists({ rider: previous.rider, status: { $in: ['ready_for_pickup', 'picked_up', 'on_the_way'] } });
+      if (!stillActive) {
+        await User.updateOne({ _id: previous.rider }, { $set: { riderAvailability: 'available' } });
+        await assignPendingRiderOrders();
+      }
+    }
     res.json({ order });
   } catch (error) { next(error); }
 });
