@@ -253,6 +253,44 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [tab, orders]);
 
+
+  const confirmOrderReceipt = async order => {
+    if (!window.confirm('Confirm that you have received this order in good condition?')) return;
+    try {
+      await api('/orders/' + (order._id || order.id) + '/confirm-receipt', { method: 'PATCH', body: {} });
+      announce('Order completed. You can now rate the shop and delivery.');
+      const result = await api('/orders/mine');
+      setOrders(result.orders || []);
+    } catch (error) { announce(error.message); }
+  };
+
+  const reportOrderIssue = async order => {
+    const reason = window.prompt('What went wrong? Enter: missing_items, damaged_items, wrong_order, not_received or other', 'missing_items');
+    const allowed = ['missing_items', 'damaged_items', 'wrong_order', 'not_received', 'other'];
+    if (!allowed.includes(reason)) return announce('Choose one of the listed issue types.');
+    const details = window.prompt('Describe the problem (optional)', '') || '';
+    try {
+      await api('/orders/' + (order._id || order.id) + '/dispute', { method: 'POST', body: { reason, details } });
+      announce('Your issue has been sent to the Mama Mboga Connect admin team.');
+      const result = await api('/orders/mine');
+      setOrders(result.orders || []);
+    } catch (error) { announce(error.message); }
+  };
+
+  const reviewOrder = async order => {
+    const rating = Number(window.prompt('Rate the shop from 1 to 5 stars', '5'));
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return announce('Enter a shop rating from 1 to 5.');
+    const deliveryRating = Number(window.prompt('Rate delivery from 1 to 5 stars', '5'));
+    if (!Number.isInteger(deliveryRating) || deliveryRating < 1 || deliveryRating > 5) return announce('Enter a delivery rating from 1 to 5.');
+    const comment = window.prompt('Share a short review (optional)', '') || '';
+    try {
+      await api('/orders/' + (order._id || order.id) + '/review', { method: 'POST', body: { rating, deliveryRating, comment } });
+      announce('Thank you. Your review has been saved.');
+      const result = await api('/orders/mine');
+      setOrders(result.orders || []);
+    } catch (error) { announce(error.message); }
+  };
+
   const updateOrderStatus = async (order, status) => {
     try {
       await api('/seller/orders/' + (order._id || order.id) + '/status', { method: 'PATCH', body: { status } });
@@ -324,7 +362,15 @@ export default function App() {
       </>}
 
       {tab === 'orders' && <section className="tracking"><div className="section-head"><div><span className="eyebrow">ORDER HISTORY</span><h1>Your orders</h1><p>See the latest status of your purchases.</p></div></div>
-        {!user ? <div className="panel"><p>Sign in to view your orders.</p><button className="primary-btn" onClick={() => setAuthMode('signin')}>Sign in</button></div> : orders.length === 0 ? <div className="panel"><h2>No orders yet</h2><p>Your completed checkouts will appear here.</p></div> : <div className="dash-columns">{orders.map(order => <article className="order-card" key={order._id || order.id}><span className="eyebrow">{order.orderCode}</span><h3>{order.shop?.name || 'Neighbourhood shop'}</h3><p>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</p><div className="eta"><Clock3/><div><small>ORDER STATUS</small><b>{order.status.replaceAll('_', ' ')}</b></div></div><p><MapPin size={14}/> {order.deliveryAddress}</p><b>Total: {kes(order.totalKes)}</b>{['picked_up', 'on_the_way'].includes(order.status) && <><div className="rider"><span><small>Rider location</small>{orderLocations[order._id || order.id] ? <b>Updated {new Date(orderLocations[order._id || order.id].recordedAt).toLocaleTimeString('en-KE')}</b> : <small>Waiting for rider GPS…</small>}</span><button className="add-btn" onClick={() => refreshRiderLocation(order)}>Refresh location</button></div><MapView markers={[
+        {!user ? <div className="panel"><p>Sign in to view your orders.</p><button className="primary-btn" onClick={() => setAuthMode('signin')}>Sign in</button></div> : orders.length === 0 ? <div className="panel"><h2>No orders yet</h2><p>Your completed checkouts will appear here.</p></div> : <div className="dash-columns">{orders.map(order => <article className="order-card" key={order._id || order.id}><span className="eyebrow">{order.orderCode}</span><h3>{order.shop?.name || 'Neighbourhood shop'}</h3><p>{order.items?.map(item => item.productName + ' × ' + item.quantity).join(', ')}</p><div className="eta"><Clock3/><div><small>ORDER STATUS</small><b>{order.status.replaceAll('_', ' ')}</b></div></div>
+          <div className="order-next-step">
+            {order.status === 'awaiting_confirmation' || order.status === 'delivered' ? <><b>Delivery marked as complete</b><p>Please confirm you received everything. If something is wrong, report it before completing the order.</p><div className="order-actions"><button className="primary-btn" onClick={() => confirmOrderReceipt(order)}>Confirm received</button><button className="add-btn" onClick={() => reportOrderIssue(order)}>Report a problem</button></div></> : null}
+            {order.status === 'completed' ? <><b>Order completed</b><p>{order.review?.submittedAt ? 'Thank you for sharing your feedback.' : 'Your order is complete. Please rate the shop and delivery.'}</p>{!order.review?.submittedAt && <button className="primary-btn" onClick={() => reviewOrder(order)}>Rate your order</button>}</>}
+            {order.status === 'disputed' ? <><b>Issue sent to our team</b><p>Our support team will review your report. Your order will not be marked complete until the issue is handled.</p></> : null}
+            {['pending', 'accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'on_the_way'].includes(order.status) ? <p>We’ll update this order as the shop prepares it and delivery progresses.</p> : null}
+            {order.status === 'cancelled' ? <p>This order was cancelled. Contact support if you need help.</p> : null}
+          </div>
+          <p><MapPin size={14}/> {order.deliveryAddress}</p><b>Total: {kes(order.totalKes)}</b>{['picked_up', 'on_the_way'].includes(order.status) && <><div className="rider"><span><small>Rider location</small>{orderLocations[order._id || order.id] ? <b>Updated {new Date(orderLocations[order._id || order.id].recordedAt).toLocaleTimeString('en-KE')}</b> : <small>Waiting for rider GPS…</small>}</span><button className="add-btn" onClick={() => refreshRiderLocation(order)}>Refresh location</button></div><MapView markers={[
           ...(order.deliveryLocation ? [{ latitude: order.deliveryLocation.latitude, longitude: order.deliveryLocation.longitude, label: 'Your delivery point' }] : []),
           ...(orderLocations[order._id || order.id] ? [{ latitude: orderLocations[order._id || order.id].latitude, longitude: orderLocations[order._id || order.id].longitude, label: 'Rider location' }] : []),
         ]} height={260} showLine/><small className="disclaimer">Rider location refreshes automatically while the delivery is active and the rider is sharing GPS.</small></>}</article>)}</div>}
