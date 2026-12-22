@@ -18,7 +18,7 @@ export async function requireAuth(req, res, next) {
     }
 
     const payload = jwt.verify(token, jwtSecret());
-    const user = await User.findById(payload.sub).select('fullName email phone role');
+    const user = await User.findById(payload.sub).select('fullName email phone role additionalRoles');
     if (!user) {
       return res.status(401).json({ error: { code: 'INVALID_SESSION', message: 'Your session is no longer valid.' } });
     }
@@ -35,7 +35,7 @@ export async function requireAuth(req, res, next) {
 
 export function requireRole(...allowedRoles) {
   return (req, res, next) => {
-    if (!req.user || !allowedRoles.includes(req.user.role)) {
+    if (!req.user || ![req.user.role, ...(req.user.additionalRoles || [])].some(role => allowedRoles.includes(role))) {
       return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have permission to do that.' } });
     }
     return next();
