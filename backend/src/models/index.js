@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 
 const { Schema, model } = mongoose;
 const roles = ['customer', 'seller', 'rider', 'admin'];
-const orderStatuses = ['pending', 'accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'on_the_way', 'delivered', 'cancelled'];
+const orderStatuses = ['pending', 'accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'on_the_way', 'delivered', 'awaiting_confirmation', 'completed', 'disputed', 'cancelled'];
 
 const userSchema = new Schema({
   fullName: { type: String, trim: true, required: true, maxlength: 120 },
@@ -83,6 +83,19 @@ const orderSchema = new Schema({
     longitude: { type: Number, min: -180, max: 180 },
   },
   deliveredAt: { type: Date, default: null },
+  completedAt: { type: Date, default: null },
+  dispute: {
+    reason: { type: String, enum: ['missing_items', 'damaged_items', 'wrong_order', 'not_received', 'other'], default: undefined },
+    details: { type: String, trim: true, maxlength: 1000, default: '' },
+    openedAt: { type: Date, default: null },
+    resolvedAt: { type: Date, default: null },
+  },
+  review: {
+    rating: { type: Number, min: 1, max: 5, default: null },
+    deliveryRating: { type: Number, min: 1, max: 5, default: null },
+    comment: { type: String, trim: true, maxlength: 1000, default: '' },
+    submittedAt: { type: Date, default: null },
+  },
 }, { timestamps: true });
 
 orderSchema.index({ customer: 1, createdAt: -1 });
