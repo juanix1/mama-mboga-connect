@@ -5,6 +5,7 @@ import AdminDashboard from './components/AdminDashboard';
 import RiderDashboard from './components/RiderDashboard';
 import MapView from './components/MapView';
 
+const hasRole = (account, role) => Boolean(account && (account.role === role || account.roles?.includes(role)));
 const kes = value => `KSh ${Number(value || 0).toLocaleString('en-KE')}`;
 const categories = ['All', 'Vegetables', 'Fruits'];
 const emojis = { Tomatoes: '🍅', 'Sukuma Wiki': '🥬', 'Red Onions': '🧅', Potatoes: '🥔', Avocados: '🥑', Bananas: '🍌', Carrots: '🥕', 'Green Pepper': '🫑' };
@@ -147,7 +148,7 @@ export default function App() {
     if (sellerResult.status !== 'fulfilled') return;
     const shop = sellerResult.value.shop || null;
 
-    if (currentUser.role !== 'seller') {
+    if (!hasRole(currentUser, 'seller')) {
       setMyProducts([]);
       setSellerOrders([]);
       setLedger([]);
@@ -383,9 +384,9 @@ export default function App() {
       <nav>
         <button className={tab === 'market' ? 'active' : ''} onClick={() => setTab('market')}>Marketplace</button>
         <button className={tab === 'orders' ? 'active' : ''} onClick={() => setTab('orders')}>My orders</button>
-        {user?.role === 'seller' && <button className={tab === 'dashboard' ? 'active' : ''} onClick={() => setTab('dashboard')}>My business</button>}
-        {user?.role === 'admin' && <button className={tab === 'admin' ? 'active' : ''} onClick={() => setTab('admin')}>Admin dashboard</button>}
-        {user?.role === 'rider' && <button className={tab === 'rider' ? 'active' : ''} onClick={() => setTab('rider')}>Rider dashboard</button>}
+        {hasRole(user, 'seller') && <button className={tab === 'dashboard' ? 'active' : ''} onClick={() => setTab('dashboard')}>My business</button>}
+        {hasRole(user, 'admin') && <button className={tab === 'admin' ? 'active' : ''} onClick={() => setTab('admin')}>Admin dashboard</button>}
+        {hasRole(user, 'rider') && <button className={tab === 'rider' ? 'active' : ''} onClick={() => setTab('rider')}>Rider dashboard</button>}
       </nav>
       <div className="top-actions">
         <span className="location-pill"><MapPin size={14}/> Githurai 45</span>
@@ -417,7 +418,7 @@ export default function App() {
           {!loading && filtered.length === 0 && <p>No available produce yet. Approved sellers will appear here when they list stock.</p>}
         </section>
         <section className="shops"><span className="eyebrow">MEET YOUR LOCAL SELLERS</span><h2>Good people. Fresh produce.</h2><div className="shop-grid">{shops.map(shop => <article className="shop-card" key={shop.id}><div className="shop-avatar">{shop.name.split(' ').map(word => word[0]).slice(0, 2).join('').toUpperCase()}</div><div><b>{shop.name} <ShieldCheck size={14}/></b><small>{shop.area} · Verified seller</small></div></article>)}</div></section>
-        <section className="seller-cta"><Store size={30}/><div><span className="eyebrow">ARE YOU A MAMA MBOGA?</span><h2>Take your small shop online.</h2><p>Manage stock, record sales and reach more customers.</p></div><button onClick={() => user?.role === 'seller' ? setTab('dashboard') : sellerApplication?.status === 'pending' ? announce('Your seller application is already under review.') : applyToSell()}>{sellerApplication?.status === 'pending' ? 'Application under review' : user?.role === 'seller' ? 'Open seller dashboard' : 'Apply to sell'} <ArrowRight size={16}/></button></section>
+        <section className="seller-cta"><Store size={30}/><div><span className="eyebrow">ARE YOU A MAMA MBOGA?</span><h2>Take your small shop online.</h2><p>Manage stock, record sales and reach more customers.</p></div><button onClick={() => hasRole(user, 'seller') ? setTab('dashboard') : sellerApplication?.status === 'pending' ? announce('Your seller application is already under review.') : applyToSell()}>{sellerApplication?.status === 'pending' ? 'Application under review' : user?.role === 'seller' ? 'Open seller dashboard' : 'Apply to sell'} <ArrowRight size={16}/></button></section>
       </>}
 
       {tab === 'orders' && <section className="tracking"><div className="section-head"><div><span className="eyebrow">ORDER HISTORY</span><h1>Your orders</h1><p>See the latest status of your purchases.</p></div></div>
@@ -427,11 +428,11 @@ export default function App() {
         ]} height={260} showLine/><small className="disclaimer">Rider location refreshes automatically while the delivery is active and the rider is sharing GPS.</small></>}</article>)}</div>}
       </section>}
 
-      {tab === 'admin' && user?.role === 'admin' && <AdminDashboard />}
-      {tab === 'rider' && user?.role === 'rider' && <RiderDashboard />}
+      {tab === 'admin' && hasRole(user, 'admin') && <AdminDashboard />}
+      {tab === 'rider' && hasRole(user, 'rider') && <RiderDashboard />}
 
       {tab === 'dashboard' && <section className="dashboard"><span className="eyebrow">SELLER WORKSPACE · GITHURAI 45</span><h1>{myShop?.name || 'Your seller workspace'}</h1>
-        {!user ? <div className="panel"><p>Sign in to manage your shop.</p></div> : user.role !== 'seller' ? <div className="panel"><h2>{sellerApplication?.status === 'pending' ? 'Application under review' : 'Become a Mama Mboga seller'}</h2><p>{sellerApplication?.status === 'pending' ? 'Your seller application is being reviewed.' : 'Apply to sell on Mama Mboga Connect. Our team will review your details.'}</p><button className="primary-btn" onClick={applyToSell} disabled={sellerApplication?.status === 'pending'}>{sellerApplication?.status === 'pending' ? 'Application under review' : 'Submit seller application'}</button></div> : !myShop ? <div className="panel"><h2>Create your shop</h2><p>Your seller account is approved. Create your shop profile to start listing produce.</p><button className="primary-btn" onClick={createShop}>Create shop profile</button></div> : <>
+        {!user ? <div className="panel"><p>Sign in to manage your shop.</p></div> : !hasRole(user, 'seller') ? <div className="panel"><h2>{sellerApplication?.status === 'pending' ? 'Application under review' : 'Become a Mama Mboga seller'}</h2><p>{sellerApplication?.status === 'pending' ? 'Your seller application is being reviewed.' : 'Apply to sell on Mama Mboga Connect. Our team will review your details.'}</p><button className="primary-btn" onClick={applyToSell} disabled={sellerApplication?.status === 'pending'}>{sellerApplication?.status === 'pending' ? 'Application under review' : 'Submit seller application'}</button></div> : !myShop ? <div className="panel"><h2>Create your shop</h2><p>Your seller account is approved. Create your shop profile to start listing produce.</p><button className="primary-btn" onClick={createShop}>Create shop profile</button></div> : <>
           <div className="panel"><h2>Shop status: {myShop.isVerified ? 'Verified' : 'Awaiting verification'}</h2><p>{myShop.isVerified ? 'Your shop can appear in the public marketplace.' : 'Your shop remains private until an administrator verifies it.'}</p><div className="shop-delivery-setting"><div><b>Shop attendant delivery</b><small>{myShop.shopAttendantDeliveryEnabled ? 'Customers can choose delivery by your own attendant.' : 'Allow customers to choose your shop attendant for delivery.'}</small></div><button className={myShop.shopAttendantDeliveryEnabled ? 'add-btn' : 'primary-btn'} onClick={toggleShopAttendantDelivery}>{myShop.shopAttendantDeliveryEnabled ? 'Disable' : 'Enable'}</button></div><button className="primary-btn" onClick={addProduct}><Plus size={16}/> Add produce</button></div>
           <div className="panel ledger-panel"><div className="drawer-head"><h2>Sales & expenses</h2><button className="add-btn" onClick={addLedgerEntry}><Plus size={14}/> Record entry</button></div><div className="ledger-summary"><span>Sales <b>{kes(sales)}</b></span><span>Expenses <b>{kes(expenses)}</b></span><span>Balance <b>{kes(sales - expenses)}</b></span></div>{ledger.map(entry => <div className="stock-row" key={entry.id}><span>{entry.description}<small>{entry.entryType}</small></span><b>{entry.entryType === 'expense' ? '-' : '+'}{kes(entry.amountKes)}</b></div>)}</div>
           <div className="dash-columns"><div className="panel"><h2>Your stock</h2>{myProducts.map(product => <div className="stock-row" key={product.id}><span>{product.name}</span><b>{kes(product.priceKes)}/{product.unit}</b><small>{product.stockQuantity} in stock</small><button className="add-btn" onClick={() => updateProduct(product)}>Edit</button></div>)}</div>
