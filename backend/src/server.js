@@ -22,7 +22,7 @@ app.set('trust proxy', 1);
 app.use(helmet());
 app.use(cors({
   origin(origin, callback) {
-    const isThisProjectsVercelDeployment = /^https:\/\/mama-mboga-connect-[a-z0-9-]+-njia1\.vercel\.app$/i.test(origin || '');
+    const isThisProjectsVercelDeployment = /^https:\/\/mama-mboga-connect(?:-[a-z0-9-]+-njia1|-njia1)?\.vercel\.app$/i.test(origin || '');
     if (!origin || allowedOrigins.includes(origin) || isThisProjectsVercelDeployment) return callback(null, true);
     return callback(new Error('Origin is not allowed by CORS.'));
   },
