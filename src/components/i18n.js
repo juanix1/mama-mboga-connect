@@ -29,8 +29,13 @@ export function translateText(value, language = 'en') {
   return leading + translated + trailing;
 }
 
+const originalText = new WeakMap();
+const appliedText = new WeakMap();
+const originalAttributes = new WeakMap();
+const appliedAttributes = new WeakMap();
+
 export function localizeDocument(root, language) {
-  if (!root || language === 'en') return;
+  if (!root) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       const parent = node.parentElement;
@@ -41,13 +46,45 @@ export function localizeDocument(root, language) {
   });
   let node;
   while ((node = walker.nextNode())) {
-    const next = translateText(node.nodeValue, language);
-    if (next !== node.nodeValue) node.nodeValue = next;
+    const current = node.nodeValue;
+    const last = appliedText.get(node);
+    if (last !== undefined && current === last) {
+      if (language === 'en') {
+        node.nodeValue = originalText.get(node) ?? current;
+        appliedText.delete(node);
+        continue;
+      }
+    } else {
+      originalText.set(node, current);
+    }
+    const original = originalText.get(node) ?? current;
+    const translated = translateText(original, language);
+    if (translated !== current) node.nodeValue = translated;
+    if (translated !== original) appliedText.set(node, translated);
+    else appliedText.delete(node);
   }
+
   root.querySelectorAll('[placeholder],[aria-label],[title]').forEach(element => {
+    let originals = originalAttributes.get(element);
+    if (!originals) { originals = {}; originalAttributes.set(element, originals); }
+    let applied = appliedAttributes.get(element);
+    if (!applied) { applied = {}; appliedAttributes.set(element, applied); }
     for (const attribute of ['placeholder','aria-label','title']) {
       const current = element.getAttribute(attribute);
-      if (current) element.setAttribute(attribute, translateText(current, language));
+      if (current === null) continue;
+      if (applied[attribute] !== undefined && current === applied[attribute]) {
+        if (language === 'en') {
+          element.setAttribute(attribute, originals[attribute]);
+          delete applied[attribute];
+          continue;
+        }
+      } else {
+        originals[attribute] = current;
+      }
+      const translated = translateText(originals[attribute], language);
+      if (translated !== current) element.setAttribute(attribute, translated);
+      if (translated !== originals[attribute]) applied[attribute] = translated;
+      else delete applied[attribute];
     }
   });
 }
