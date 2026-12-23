@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - migration/mongodb-express
+      - feature/multilingual-chat
   pull_request:
     branches:
       - main
+      - migration/mongodb-express
 
 jobs:
   frontend:
