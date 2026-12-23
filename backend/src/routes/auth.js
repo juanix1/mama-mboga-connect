@@ -24,6 +24,7 @@ function publicUser(user) {
     fullName: user.fullName,
     email: user.email,
     phone: user.phone,
+    language: user.language || 'en',
     role: user.role,
     roles: [...new Set([user.role, ...(user.additionalRoles || [])])],
   };
@@ -70,6 +71,16 @@ router.post('/login', loginLimiter, async (req, res, next) => {
   } catch (error) {
     return next(error);
   }
+});
+
+router.patch('/language', requireAuth, async (req, res, next) => {
+  try {
+    const input = z.object({ language: z.enum(['en', 'sw', 'ar']) }).parse(req.body);
+    const user = await User.findByIdAndUpdate(req.user.id, { $set: { language: input.language } }, { new: true })
+      .select('fullName email phone role additionalRoles language');
+    if (!user) return res.status(404).json({ error: { code: 'USER_NOT_FOUND', message: 'Account not found.' } });
+    return res.json({ user: publicUser(user) });
+  } catch (error) { return next(error); }
 });
 
 router.get('/me', requireAuth, (req, res) => {
