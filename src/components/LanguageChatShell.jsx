@@ -14,6 +14,7 @@ const COPY = {
 };
 const KEY = 'mbc_language';
 const SELECTED_KEY = 'mbc_language_selected';
+const USER_KEY = 'mbc_language_user_id';
 const readLanguage = () => {
   try { return localStorage.getItem(SELECTED_KEY) === '1' ? (localStorage.getItem(KEY) || 'en') : 'en'; } catch { return 'en'; }
 };
@@ -34,14 +35,20 @@ export default function LanguageChatShell({ children }) {
   useEffect(() => {
     const syncAccountLanguage = async () => {
       if (!getToken()) return;
-      let hasSavedChoice = false;
-      try { hasSavedChoice = localStorage.getItem(SELECTED_KEY) === '1'; } catch { /* ignore */ }
-      if (hasSavedChoice) {
-        const preferred = readLanguage();
-        api('/auth/language', { method: 'PATCH', body: { language: preferred } }).catch(() => {});
-      } else {
-        api('/auth/me').then(result => setLanguage(result.user?.language || 'en')).catch(() => {});
-      }
+      try {
+        const result = await api('/auth/me');
+        const accountId = result.user?.id;
+        const selectedForUser = localStorage.getItem(SELECTED_KEY) === '1';
+        const previousAccountId = localStorage.getItem(USER_KEY);
+        const choiceCanBeApplied = selectedForUser && (!previousAccountId || previousAccountId === accountId);
+        if (choiceCanBeApplied) {
+          await api('/auth/language', { method: 'PATCH', body: { language: readLanguage() } });
+        } else {
+          setLanguage(result.user?.language || 'en');
+          localStorage.removeItem(SELECTED_KEY);
+        }
+        if (accountId) localStorage.setItem(USER_KEY, accountId);
+      } catch { /* Keep the local preference if the profile request is temporarily unavailable. */ }
     };
     syncAccountLanguage();
     window.addEventListener('mbc-auth-changed', syncAccountLanguage);
@@ -119,7 +126,7 @@ export default function LanguageChatShell({ children }) {
   return <>
     {children}
     <div className="language-chat-controls" dir={rtl ? 'rtl' : 'ltr'}>
-      <label className="language-picker"><span>{copy.language}</span><select aria-label={copy.language} value={language} onChange={event => { try { localStorage.setItem(SELECTED_KEY, '1'); } catch { /* ignore */ } setLanguage(event.target.value); setLanguageChangedByUser(true); }}>{LANGUAGES.map(item => <option key={item.code} value={item.code}>{item.native}</option>)}</select></label>
+      <label className="language-picker"><span>{copy.language}</span><select aria-label={copy.language} value={language} onChange={event => { try { localStorage.setItem(SELECTED_KEY, '1'); if (!getToken()) localStorage.removeItem(USER_KEY); } catch { /* ignore */ } setLanguage(event.target.value); setLanguageChangedByUser(true); }}>{LANGUAGES.map(item => <option key={item.code} value={item.code}>{item.native}</option>)}</select></label>
       <button className="chat-launcher" onClick={() => setOpen(value => !value)}>{copy.chat}</button>
     </div>
     {open && <section className="chat-panel" dir={rtl ? 'rtl' : 'ltr'} aria-label={copy.chat}>
