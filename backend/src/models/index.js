@@ -13,6 +13,7 @@ const userSchema = new Schema({
   role: { type: String, enum: roles, default: 'customer', required: true },
   additionalRoles: { type: [{ type: String, enum: roles }], default: [] },
   avatarUrl: { type: String, default: '' },
+  language: { type: String, enum: ['en', 'sw', 'ar'], default: 'en' },
   riderAvailability: { type: String, enum: ['offline', 'available', 'busy'], default: 'offline' },
   riderLocation: {
     latitude: { type: Number, min: -90, max: 90 },
@@ -123,6 +124,17 @@ const businessEntrySchema = new Schema({
 
 businessEntrySchema.index({ order: 1 }, { unique: true, sparse: true });
 
+const chatMessageSchema = new Schema({
+  order: { type: Schema.Types.ObjectId, ref: 'Order', required: true, index: true },
+  sender: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  text: { type: String, trim: true, required: true, maxlength: 2000 },
+  sourceLanguage: { type: String, enum: ['en', 'sw', 'ar'], default: 'en' },
+  translations: { type: Map, of: String, default: {} },
+  translationAvailable: { type: Boolean, default: false },
+}, { timestamps: true });
+
+chatMessageSchema.index({ order: 1, createdAt: 1 });
+
 const riderLocationSchema = new Schema({
   rider: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   order: { type: Schema.Types.ObjectId, ref: 'Order', required: true, index: true },
@@ -138,4 +150,5 @@ export const Product = mongoose.models.Product || model('Product', productSchema
 export const Order = mongoose.models.Order || model('Order', orderSchema);
 export const BusinessEntry = mongoose.models.BusinessEntry || model('BusinessEntry', businessEntrySchema);
 export const RiderLocation = mongoose.models.RiderLocation || model('RiderLocation', riderLocationSchema);
+export const ChatMessage = mongoose.models.ChatMessage || model('ChatMessage', chatMessageSchema);
 export { roles, orderStatuses };
