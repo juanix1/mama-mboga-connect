@@ -8,6 +8,7 @@ export function getToken() {
 export function setToken(token) {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
+  window.dispatchEvent(new Event('mbc-auth-changed'));
 }
 
 export async function api(path, options = {}) {
