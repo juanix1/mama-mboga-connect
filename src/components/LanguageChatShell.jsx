@@ -135,8 +135,8 @@ export default function LanguageChatShell({ children }) {
       <div className="chat-messages" data-no-translate>
         {messages.map(message => <article className="chat-message" key={message._id}>
           <small>{message.sender?.fullName || 'Participant'} · {new Date(message.createdAt).toLocaleString()}</small>
-          <p>{message.text}</p>
-          {message.translatedText && message.translatedText !== message.text && <div className="chat-translation"><small>{copy.translated}</small><p>{message.translatedText}</p></div>}
+          <div className="chat-original"><small>{copy.original}</small><p lang={message.sourceLanguage || 'en'} dir={message.sourceLanguage === 'ar' ? 'rtl' : 'ltr'}>{message.text}</p></div>
+          {message.translatedText && message.translatedText !== message.text && <div className="chat-translation"><small>{copy.translated}</small><p lang={language} dir={rtl ? 'rtl' : 'ltr'}>{message.translatedText}</p></div>}
           {message.translationAvailable === false && <small>{copy.translationOff}</small>}
         </article>)}
       </div>
