@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, getToken } from '../lib/api';
+import { localizeDocument } from './i18n';
 
 const LANGUAGES = [
   { code: 'en', label: 'English', native: 'English' },
@@ -43,6 +44,15 @@ export default function LanguageChatShell({ children }) {
     try { localStorage.setItem(KEY, language); } catch { /* storage may be disabled */ }
     if (languageChangedByUser && getToken()) api('/auth/language', { method: 'PATCH', body: { language } }).catch(() => {});
   }, [language, rtl, languageChangedByUser]);
+
+  useEffect(() => {
+    const root = document.body;
+    const apply = () => localizeDocument(root, language);
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(root, { subtree: true, childList: true, characterData: true });
+    return () => observer.disconnect();
+  }, [language]);
 
   const loadOrders = async () => {
     if (!getToken()) { setError('Sign in to use order chat.'); return; }
@@ -112,7 +122,7 @@ export default function LanguageChatShell({ children }) {
       {busy && !orders.length ? <p>{copy.loading}</p> : null}
       {!orders.length && !busy ? <p>{copy.noOrders}</p> : null}
       {selectedOrder && <div className="chat-context"><small>{selectedOrder.orderCode || 'Order'} · {selectedOrder.status?.replaceAll('_', ' ')}</small></div>}
-      <div className="chat-messages">
+      <div className="chat-messages" data-no-translate>
         {messages.map(message => <article className="chat-message" key={message._id}>
           <small>{message.sender?.fullName || 'Participant'} · {new Date(message.createdAt).toLocaleString()}</small>
           <p>{message.text}</p>
