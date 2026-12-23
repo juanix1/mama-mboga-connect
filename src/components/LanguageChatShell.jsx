@@ -13,8 +13,9 @@ const COPY = {
   ar: { language: 'اللغة', chat: 'الرسائل', openChat: 'افتح الرسائل', chooseOrder: 'اختر الطلب', noOrders: 'لا توجد طلبات متاحة للمحادثة بعد.', send: 'إرسال', placeholder: 'اكتب رسالة…', original: 'النص الأصلي', translated: 'الترجمة', translationOff: 'لم يتم إعداد خدمة الترجمة بعد.', voice: 'تحدث برسالة', close: 'إغلاق', loading: 'جارٍ التحميل…' },
 };
 const KEY = 'mbc_language';
+const SELECTED_KEY = 'mbc_language_selected';
 const readLanguage = () => {
-  try { return localStorage.getItem(KEY) || 'en'; } catch { return 'en'; }
+  try { return localStorage.getItem(SELECTED_KEY) === '1' ? (localStorage.getItem(KEY) || 'en') : 'en'; } catch { return 'en'; }
 };
 
 export default function LanguageChatShell({ children }) {
@@ -31,11 +32,20 @@ export default function LanguageChatShell({ children }) {
   const rtl = language === 'ar';
 
   useEffect(() => {
-    if (getToken()) {
+    const syncAccountLanguage = async () => {
+      if (!getToken()) return;
       let hasSavedChoice = false;
-      try { hasSavedChoice = Boolean(localStorage.getItem(KEY)); } catch { /* ignore */ }
-      if (!hasSavedChoice) api('/auth/me').then(result => setLanguage(result.user?.language || 'en')).catch(() => {});
-    }
+      try { hasSavedChoice = localStorage.getItem(SELECTED_KEY) === '1'; } catch { /* ignore */ }
+      if (hasSavedChoice) {
+        const preferred = readLanguage();
+        api('/auth/language', { method: 'PATCH', body: { language: preferred } }).catch(() => {});
+      } else {
+        api('/auth/me').then(result => setLanguage(result.user?.language || 'en')).catch(() => {});
+      }
+    };
+    syncAccountLanguage();
+    window.addEventListener('mbc-auth-changed', syncAccountLanguage);
+    return () => window.removeEventListener('mbc-auth-changed', syncAccountLanguage);
   }, []);
 
   useEffect(() => {
@@ -109,7 +119,7 @@ export default function LanguageChatShell({ children }) {
   return <>
     {children}
     <div className="language-chat-controls" dir={rtl ? 'rtl' : 'ltr'}>
-      <label className="language-picker"><span>{copy.language}</span><select aria-label={copy.language} value={language} onChange={event => { setLanguage(event.target.value); setLanguageChangedByUser(true); }}>{LANGUAGES.map(item => <option key={item.code} value={item.code}>{item.native}</option>)}</select></label>
+      <label className="language-picker"><span>{copy.language}</span><select aria-label={copy.language} value={language} onChange={event => { try { localStorage.setItem(SELECTED_KEY, '1'); } catch { /* ignore */ } setLanguage(event.target.value); setLanguageChangedByUser(true); }}>{LANGUAGES.map(item => <option key={item.code} value={item.code}>{item.native}</option>)}</select></label>
       <button className="chat-launcher" onClick={() => setOpen(value => !value)}>{copy.chat}</button>
     </div>
     {open && <section className="chat-panel" dir={rtl ? 'rtl' : 'ltr'} aria-label={copy.chat}>
