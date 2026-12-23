@@ -47,7 +47,7 @@ router.get('/orders/:orderId/messages', async (req, res, next) => {
       .sort({ createdAt: 1 }).limit(200);
     const language = languages.includes(req.user.language) ? req.user.language : 'en';
     res.json({ messages: messages.map(message => ({
-      _id: message.id, text: message.text,
+      _id: message.id, text: message.text, sourceLanguage: message.sourceLanguage,
       translatedText: message.translations?.get(language) || message.text,
       translationAvailable: message.translationAvailable,
       sender: message.sender ? { fullName: message.sender.fullName, role: message.sender.role } : null,
