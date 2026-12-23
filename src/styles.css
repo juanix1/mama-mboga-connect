@@ -82,3 +82,7 @@
 .chat-error{font-size:10px;color:#a34435;margin:5px 0}
 @media(max-width:600px){.language-chat-controls{right:8px;bottom:8px;padding:6px;gap:5px}.language-chat-controls[dir=rtl]{right:auto;left:8px}.language-picker{font-size:9px}.language-picker select{max-width:95px;padding:7px}.chat-launcher{padding:9px 10px;font-size:10px}.chat-panel{right:8px;bottom:66px}.chat-panel[dir=rtl]{right:auto;left:8px}}
 html[dir=rtl] body{direction:rtl}
+
+.chat-original>small{font-size:9px;color:#78887c}
+.chat-original>p{font-size:12px;line-height:1.5;margin:6px 0;color:#274b33;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-original [dir=rtl],.chat-translation [dir=rtl]{text-align:right}
