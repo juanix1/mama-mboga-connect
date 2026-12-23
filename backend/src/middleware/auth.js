@@ -18,7 +18,7 @@ export async function requireAuth(req, res, next) {
     }
 
     const payload = jwt.verify(token, jwtSecret());
-    const user = await User.findById(payload.sub).select('fullName email phone role additionalRoles');
+    const user = await User.findById(payload.sub).select('fullName email phone role additionalRoles language');
     if (!user) {
       return res.status(401).json({ error: { code: 'INVALID_SESSION', message: 'Your session is no longer valid.' } });
     }

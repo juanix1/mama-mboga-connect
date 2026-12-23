@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
-import { User, Shop, Product, Order, roles, orderStatuses } from '../src/models/index.js';
+import { User, Shop, Product, Order, ChatMessage, roles, orderStatuses } from '../src/models/index.js';
 
 test('account roles are restricted to known roles', () => {
   assert.deepEqual(roles, ['customer', 'seller', 'rider', 'admin']);
@@ -28,4 +28,16 @@ test('order lifecycle contains the supported marketplace states', () => {
   assert.ok(orderStatuses.includes('pending'));
   assert.ok(orderStatuses.includes('delivered'));
   assert.equal(Order.schema.path('status').enumValues.includes('on_the_way'), true);
+});
+
+
+test('language preference defaults to English and only allows supported languages', () => {
+  assert.equal(User.schema.path('language').defaultValue, 'en');
+  assert.deepEqual(User.schema.path('language').enumValues, ['en', 'sw', 'ar']);
+});
+
+test('chat messages keep original text and recipient translations', () => {
+  assert.equal(ChatMessage.schema.path('text').options.maxlength, 2000);
+  assert.equal(ChatMessage.schema.path('sourceLanguage').enumValues.includes('ar'), true);
+  assert.equal(ChatMessage.schema.path('translations').instance, 'Map');
 });

@@ -7,6 +7,7 @@ import { connectDatabase } from './config/database.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import authRoutes from './routes/auth.js';
 import marketplaceRoutes from './routes/marketplace.js';
+import chatRoutes from './routes/chat.js';
 
 const app = express();
 const port = Number(process.env.PORT || 5000);
@@ -36,6 +37,7 @@ app.use(rateLimit({
 }));
 
 app.use('/api/auth', authRoutes);
+app.use('/api/chat', chatRoutes);
 app.use('/api', marketplaceRoutes);
 
 app.get('/api/health', (_req, res) => {
