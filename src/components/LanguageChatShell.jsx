@@ -18,6 +18,7 @@ const readLanguage = () => {
 
 export default function LanguageChatShell({ children }) {
   const [language, setLanguage] = useState(readLanguage);
+  const [languageChangedByUser, setLanguageChangedByUser] = useState(false);
   const [open, setOpen] = useState(false);
   const [orders, setOrders] = useState([]);
   const [orderId, setOrderId] = useState('');
@@ -29,11 +30,19 @@ export default function LanguageChatShell({ children }) {
   const rtl = language === 'ar';
 
   useEffect(() => {
+    if (getToken()) {
+      let hasSavedChoice = false;
+      try { hasSavedChoice = Boolean(localStorage.getItem(KEY)); } catch { /* ignore */ }
+      if (!hasSavedChoice) api('/auth/me').then(result => setLanguage(result.user?.language || 'en')).catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dir = rtl ? 'rtl' : 'ltr';
     try { localStorage.setItem(KEY, language); } catch { /* storage may be disabled */ }
-    if (getToken()) api('/auth/language', { method: 'PATCH', body: { language } }).catch(() => {});
-  }, [language, rtl]);
+    if (languageChangedByUser && getToken()) api('/auth/language', { method: 'PATCH', body: { language } }).catch(() => {});
+  }, [language, rtl, languageChangedByUser]);
 
   const loadOrders = async () => {
     if (!getToken()) { setError('Sign in to use order chat.'); return; }
@@ -90,7 +99,7 @@ export default function LanguageChatShell({ children }) {
   return <>
     {children}
     <div className="language-chat-controls" dir={rtl ? 'rtl' : 'ltr'}>
-      <label className="language-picker"><span>{copy.language}</span><select aria-label={copy.language} value={language} onChange={event => setLanguage(event.target.value)}>{LANGUAGES.map(item => <option key={item.code} value={item.code}>{item.native}</option>)}</select></label>
+      <label className="language-picker"><span>{copy.language}</span><select aria-label={copy.language} value={language} onChange={event => { setLanguage(event.target.value); setLanguageChangedByUser(true); }}>{LANGUAGES.map(item => <option key={item.code} value={item.code}>{item.native}</option>)}</select></label>
       <button className="chat-launcher" onClick={() => setOpen(value => !value)}>{copy.chat}</button>
     </div>
     {open && <section className="chat-panel" dir={rtl ? 'rtl' : 'ltr'} aria-label={copy.chat}>
