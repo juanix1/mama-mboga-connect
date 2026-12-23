@@ -125,3 +125,19 @@ Do not deploy or merge this migration branch to production until the CI build an
 - Seller product and ledger operations are scoped to the authenticated seller's shop.
 - Checkout uses server-side prices, inventory checks and a database transaction.
 - No live rider location is shown unless an authenticated rider is assigned to an active order and sends a location update.
+
+
+## Multilingual experience and order chat
+
+The multilingual feature branch adds English (`en`), Kiswahili (`sw`) and Arabic (`ar`) preferences, with Arabic right-to-left document direction. Signed-in users can save their language from the language selector.
+
+Order chat is restricted to the order's customer, assigned rider, shop owner and administrators. Messages retain their original text and store translations for the other participants' saved language preferences. The chat panel refreshes messages periodically. Browser speech recognition can dictate a message in the selected language where the browser supports it; this is speech-to-text dictation, not an uploaded audio voice note.
+
+To enable automatic message translation, configure a trusted LibreTranslate-compatible service in the backend environment:
+
+- `LIBRETRANSLATE_URL`: base URL of the translation service
+- `LIBRETRANSLATE_API_KEY`: optional provider key, if required
+
+Chat messages are sent to that translation provider for translation. If the translation service is not configured or unavailable, the original message remains available and the chat indicates that translation is unavailable. Do not use an untrusted public translation endpoint for sensitive conversations.
+
+The current feature branch adds the language selector and chat controls; full translation of every marketplace, seller, rider and admin screen, production translation-provider configuration, and end-to-end tests remain required before declaring the multilingual release complete.
